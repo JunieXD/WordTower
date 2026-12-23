@@ -10,8 +10,9 @@ import * as auth from "./service.ts";
 
 const COOKIE = "wt_session";
 const MINUTE = 60_000;
-// Per address, which a whole school may share.
-const NEW_PEOPLE = 100;
+// New guests, and new accounts, from one address in a day. A few classes may share one.
+const NEW_PEOPLE = 200;
+const DAY = 24 * 60 * MINUTE;
 
 function remember(c: Context, token: string) {
   setCookie(c, COOKIE, token, {
@@ -39,7 +40,11 @@ const Account = z.object({
     .regex(
       /^[\p{Script=Han}A-Za-z0-9_-]{2,20}$/u,
       "用户名要 2 到 20 个字，可以用中文、字母、数字、_ 和 -",
-    ),
+    )
+    // It shows in the ranking.
+    .refine((name) => !/^(?:admin|root|system|wordtower|官方|管理员|客服|系统|游客)/i.test(name), {
+      error: "这个名字不能用，换一个吧",
+    }),
   password: z.string().min(6, "密码至少 6 位").max(100, "密码太长了"),
 });
 // Whatever was typed: a name that can't exist is simply wrong.
@@ -50,30 +55,28 @@ const Credentials = z.object({
 
 export const authRoutes = new Hono<Env>()
   .post("/register", body(Account), async (c) => {
-    rateLimit(`new:${clientIp(c)}`, NEW_PEOPLE, 60 * MINUTE);
-    const userId = await auth.register(c.req.valid("json"));
-    remember(c, await auth.startSession(userId));
-    return c.json(await profileOf(userId), 201);
+    rateLimit(`new:${clientIp(c)}`, NEW_PEOPLE, DAY);
+    const viewer = await auth.register(c.req.valid("json"));
+    remember(c, await auth.startSession(viewer.id));
+    return c.json(await profileOf(viewer), 201);
   })
   .post("/login", body(Credentials), async (c) => {
     const account = c.req.valid("json");
     rateLimit(`login:${clientIp(c)}`, 100, 10 * MINUTE);
     rateLimit(`login:${account.username.toLowerCase()}`, 10, 10 * MINUTE);
-    const userId = await auth.login(account);
-    remember(c, await auth.startSession(userId));
-    return c.json(await profileOf(userId));
+    const viewer = await auth.login(account);
+    remember(c, await auth.startSession(viewer.id));
+    return c.json(await profileOf(viewer));
   })
   .post("/guest", async (c) => {
-    rateLimit(`new:${clientIp(c)}`, NEW_PEOPLE, 60 * MINUTE);
-    const userId = await auth.newGuest();
-    remember(c, await auth.startSession(userId));
-    return c.json(await profileOf(userId), 201);
+    rateLimit(`guest:${clientIp(c)}`, NEW_PEOPLE, DAY);
+    const viewer = await auth.newGuest();
+    remember(c, await auth.startSession(viewer.id));
+    return c.json(await profileOf(viewer), 201);
   })
   .post("/claim", signedIn, body(Account), async (c) => {
-    rateLimit(`new:${clientIp(c)}`, NEW_PEOPLE, 60 * MINUTE);
-    const { id } = c.var.viewer;
-    await auth.claim(id, c.req.valid("json"));
-    return c.json(await profileOf(id));
+    rateLimit(`new:${clientIp(c)}`, NEW_PEOPLE, DAY);
+    return c.json(await profileOf(await auth.claim(c.var.viewer.id, c.req.valid("json"))));
   })
   .post("/logout", async (c) => {
     const token = getCookie(c, COOKIE);
@@ -85,11 +88,11 @@ export const authRoutes = new Hono<Env>()
 export const meRoutes = new Hono<Env>()
   .get("/", async (c) => {
     const { asker } = c.var;
-    return c.json(asker ? await profileOf(asker.id) : null);
+    return c.json(asker ? await profileOf(asker) : null);
   })
   .post(
     "/upgrade",
     signedIn,
     body(z.object({ stat: z.enum(["hp", "attack", "crit"]) })),
-    async (c) => c.json(await upgrade(c.var.viewer.id, c.req.valid("json").stat)),
+    async (c) => c.json(await upgrade(c.var.viewer, c.req.valid("json").stat)),
   );

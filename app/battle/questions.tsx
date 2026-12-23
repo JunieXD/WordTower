@@ -352,33 +352,29 @@ function Translate({ question, busy, result, sheet, onAnswer }: Props<"translati
   );
 }
 
-// What the model has to say about a translation; undefined while it is thinking.
-export type Comment = { comment: string; better: string } | null | undefined;
-
 // What the answer was, and why, with what to press after reading it.
-export function Sheet({
-  result,
-  comment,
-  children,
-}: {
-  result: AnswerResult;
-  comment: Comment;
-  children: ReactNode;
-}) {
-  const { correct, given } = result;
+export function Sheet({ result, children }: { result: AnswerResult; children: ReactNode }) {
+  const { correct, given, events } = result;
+  const up = events.find((event) => event.type === "level_up");
   return (
     <section
       className={`window rise z-10 mx-auto flex max-h-[62%] w-full max-w-3xl shrink-0 flex-col md:my-6 ${correct ? "[--stone:#59d98a]" : "[--stone:#ff6f6f]"}`}
     >
       <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 sm:px-6">
-        <p
-          className={`mb-1.5 flex items-center gap-[0.5em] text-lg ${correct ? "text-good" : "text-bad"}`}
-        >
-          <Icon name={correct ? "check" : "close"} />
-          {correct ? "答对了" : "没答对"}
-          {given.type === "translation" && <span>{given.score} 分</span>}
-        </p>
-        <Why result={result} comment={comment} />
+        <div className="mb-1.5 flex flex-wrap items-center gap-x-6 text-lg">
+          <p className={`flex items-center gap-[0.5em] ${correct ? "text-good" : "text-bad"}`}>
+            <Icon name={correct ? "check" : "close"} />
+            {correct ? "答对了" : "没答对"}
+            {given.type === "translation" && <span>{given.score} 分</span>}
+          </p>
+          {up && (
+            <p className="flex items-center gap-[0.5em] text-gold">
+              <Icon name="gem" />
+              升到 {up.level} 级，送 {up.coins} 金币
+            </p>
+          )}
+        </div>
+        <Why result={result} />
       </div>
       <div className="flex shrink-0 items-center justify-between gap-4 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-5">
         {children}
@@ -387,13 +383,7 @@ export function Sheet({
   );
 }
 
-function Why({
-  result: { correct, solution, given },
-  comment,
-}: {
-  result: AnswerResult;
-  comment: Comment;
-}) {
+function Why({ result: { correct, solution, given } }: { result: AnswerResult }) {
   if (solution.type === "context") {
     return (
       <>
@@ -410,20 +400,15 @@ function Why({
   if (given.type !== "translation") return null;
   return (
     <div className="grid gap-1.5">
-      {given.fault !== undefined && <p>{given.fault}</p>}
-      {given.fault === undefined && comment === undefined && (
-        <p className="flex items-center gap-[0.5em] text-soft">
-          <Icon name="hourglass" />
-          点评正在写……
-        </p>
-      )}
-      {comment && comment.comment !== "" && <p>{comment.comment}</p>}
-      {comment && comment.better !== "" && comment.better.trim() !== given.text.trim() && (
-        <p>
-          <span className="text-soft">可以改成：</span>
-          <span lang="en">{comment.better}</span>
-        </p>
-      )}
+      <p>{given.fault ?? given.comment}</p>
+      {given.better !== undefined &&
+        given.better !== "" &&
+        given.better.trim() !== given.text.trim() && (
+          <p>
+            <span className="text-soft">可以改成：</span>
+            <span lang="en">{given.better}</span>
+          </p>
+        )}
       <p>
         <span className="text-soft">参考译文：</span>
         <span lang="en">{unmarked(solution.en)}</span>

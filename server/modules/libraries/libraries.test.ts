@@ -9,7 +9,7 @@ beforeAll(async () => {
 
 const nameOnly = (name: string) => ({ json: { name } });
 
-test("libraries are learned from in the order they are put in", async () => {
+test("the libraries someone learns from, in the order they chose them", async () => {
   const { api } = await player();
   const [first = 0, second = 0] = builtIn;
   const list = await ok(api.libraries.selected.$put({ json: { ids: [second, first, second] } }));

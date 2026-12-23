@@ -1,24 +1,45 @@
 import { sql } from "kysely";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { costOf, enemyAt, NO_LUCK } from "../../../shared/battle.ts";
+import { dayOf } from "../../../shared/day.ts";
+import { DAILY_QUESTIONS, DAILY_TRANSLATIONS, TRIAL } from "../../../shared/limits.ts";
 import type { AskedQuestion } from "../../../shared/run.ts";
 import type { Answer } from "../../../shared/schemas.ts";
 import { ok, refusal, visitor } from "../../../test/client.ts";
 import { addLibrary, addQuestion, player, wordsOf } from "../../../test/fixtures.ts";
 import { db } from "../../platform/db.ts";
+import { env } from "../../platform/env.ts";
 import { LlmError } from "../../platform/llm.ts";
+import { nextQuestion } from "../questions/select.ts";
 
-// What the model makes of a translation, and says about it.
-const model = { marks: { meaning: 1, grammar: 1, word: 1 }, away: false };
+// What the model makes of a translation.
+const good = { comment: "写得好", better: "Better.", meaning: 4, grammar: 4, word: true };
+const away = new LlmError("模型没有响应", true);
+const model: { marks: object; fails: LlmError | null; done: Promise<void> | null; asked: number } =
+  {
+    marks: good,
+    fails: null,
+    done: null,
+    asked: 0,
+  };
 vi.mock("../../platform/llm.ts", async (load) => ({
   ...(await load<object>()),
-  decide: () =>
-    model.away ? Promise.reject(new LlmError("模型没有响应", true)) : Promise.resolve(model.marks),
-  chat: () => Promise.resolve({ value: { comment: "写得好", better: "Better." }, credits: 1 }),
+  chat: async () => {
+    model.asked++;
+    await model.done;
+    if (model.fails) throw model.fails;
+    return { value: model.marks, credits: 0.05 };
+  },
 }));
 beforeEach(() => {
-  model.marks = { meaning: 1, grammar: 1, word: 1 };
-  model.away = false;
+  Object.assign(model, { marks: good, fails: null, done: null, asked: 0 });
 });
+// Has the model think until it is told to answer.
+function thinking() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  model.done = promise;
+  return resolve;
+}
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -26,25 +47,20 @@ afterEach(() => {
 let library = 0;
 let words: { id: number; text: string }[] = [];
 beforeAll(async () => {
-  ({ id: library, words } = await addLibrary("cet4", wordsOf("four", 60)));
-  for (const tag of ["zk", "gk", "cet6", "ky"]) await addLibrary(tag, wordsOf(tag, 40));
+  ({ id: library, words } = await addLibrary("cet4", wordsOf("four", 80)));
 });
 
 type Api = Awaited<ReturnType<typeof player>>["api"];
 const enter = (api: Api, daily = false) => ok(api.runs.$post({ json: { daily } }));
-const send = (api: Api, runId: number, no: number, answer: Answer) =>
-  api.runs[":id"].answers.$post({ param: { id: String(runId) }, json: { no, answer } });
+const send = (api: Api, runId: number, no: number, answer: Answer, ms?: number) =>
+  api.runs[":id"].answers.$post({
+    param: { id: String(runId) },
+    json: { no, answer, ...(ms !== undefined && { ms }) },
+  });
 
 function solve(question: AskedQuestion | null, right: boolean): Answer {
-  switch (question?.type) {
-    case "context":
-      return { type: "context", choice: `${question.word}${right ? "是" : "甲"}` };
-    case "translation":
-      return { type: "translation", text: right ? `Here is a ${question.word}.` : "没有" };
-    case "cloze":
-    case undefined:
-      throw new Error("Not a question these tests answer");
-  }
+  if (question?.type !== "context") throw new Error("Not a question these tests answer");
+  return { type: "context", choice: `${question.word}${right ? "是" : "甲"}` };
 }
 
 // Asks this question next in a run.
@@ -60,52 +76,100 @@ const questionOf = async (type: string, wordId: number) =>
       .executeTakeFirstOrThrow()
   ).question_id;
 
+// A run with the translation of this word next, and a sentence that needs marking.
+async function translating(api: Api, word: number) {
+  const { id = 0, text = "" } = words[word] ?? {};
+  const run = await enter(api);
+  await put(run.id, await questionOf("translation", id));
+  const answer: Answer = { type: "translation", text: `There are ${text} everywhere.` };
+  return { run, send: () => send(api, run.id, 1, answer) };
+}
+
+// What someone remembers of a word, as if they had learned it a while ago.
+const remembered = (userId: number, wordId: number, more: object = {}) => ({
+  user_id: userId,
+  word_id: wordId,
+  due_at: new Date(Date.now() + 86_400_000),
+  last_review_at: new Date(Date.now() - 86_400_000),
+  stability: 5,
+  stability_fast: 5,
+  difficulty: 5,
+  state: 2,
+  schedule_status: "review" as const,
+  learning_step: 0,
+  scheduled_days: 2,
+  reps: 3,
+  lapses: 0,
+  ...more,
+});
+
+// So many answers given before, to come close to a limit.
+async function answered(userId: number, count: number, at = new Date()) {
+  const question_id = await questionOf("context", words[0]?.id ?? 0);
+  const { id } = await db
+    .insertInto("runs")
+    .values({
+      user_id: userId,
+      question_id,
+      hp: 0,
+      enemy_hp: 10,
+      enemy_max_hp: 10,
+      enemy_attack: 10,
+      ended_at: at,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const rows = Array.from({ length: count }, (_, i) => ({
+    run_id: id,
+    no: i + 1,
+    user_id: userId,
+    question_id,
+    floor: 1,
+    correct: true,
+    given: JSON.stringify({ type: "context", choice: "是" }),
+    events: "[]",
+    answered_at: at,
+  }));
+  await db.insertInto("answers").values(rows).execute();
+}
+
 test("a climb: right answers go up and earn, wrong ones hurt, and it ends at no health", async () => {
   const { api } = await player([library]);
   let run = await enter(api);
-  expect(run).toMatchObject({ floor: 1, hp: 100, enemyHp: 10, questionNo: 1, ended: false });
+  expect(run).toMatchObject({ floor: 1, hp: 100, questionNo: 1, ended: false, stop: null });
   // Nothing sent along gives the answer away.
   expect(JSON.stringify(run)).not.toContain("因为");
 
-  const up = await ok(send(api, run.id, 1, solve(run.question, true)));
-  expect(up).toMatchObject({ no: 1, correct: true, run: { floor: 2, exp: 10, coins: 5 } });
+  let answers = 0;
+  while (run.floor === 1) {
+    const result = await ok(send(api, run.id, run.questionNo, solve(run.question, true)));
+    expect(result).toMatchObject({ no: ++answers, correct: true });
+    ({ run } = result);
+  }
+  expect(run).toMatchObject({ floor: 2, exp: 10 * answers, coins: 5 });
   expect(await ok(api.me.$get())).toMatchObject({
-    exp: 10,
+    exp: 10 * answers,
     coins: 5,
     bestFloor: 2,
-    learned: 1,
+    learned: answers,
     climbing: { floor: 2, hp: 100 },
+    left: DAILY_QUESTIONS - answers,
   });
 
-  ({ run } = up);
+  let question = run.question;
   while (!run.ended) {
-    const result = await ok(send(api, run.id, run.questionNo, solve(run.question, false)));
+    ({ question } = run);
+    const result = await ok(send(api, run.id, run.questionNo, solve(question, false)));
     expect(result.correct).toBe(false);
     expect(result.run.hp).toBeLessThan(run.hp);
     ({ run } = result);
   }
   expect(run).toMatchObject({ hp: 0, floor: 2, question: null });
   // Over is over: one more right answer to the last question earns nothing.
-  const [last] = await db
-    .selectFrom("answers")
-    .select("question_id")
-    .where("run_id", "=", run.id)
-    .orderBy("no", "desc")
-    .limit(1)
-    .execute();
-  await put(run.id, last?.question_id ?? 0);
-  const asked = await db
-    .selectFrom("question_words as qw")
-    .innerJoin("words as w", "w.id", "qw.word_id")
-    .select(["qw.type", "w.text"])
-    .where("qw.question_id", "=", last?.question_id ?? 0)
-    .executeTakeFirstOrThrow();
-  const right: Answer =
-    asked.type === "context"
-      ? { type: "context", choice: `${asked.text}是` }
-      : { type: "translation", text: `Here is a ${asked.text}.` };
-  expect(await refusal(send(api, run.id, run.questionNo, right))).toBe("409 question_changed");
-  expect(await ok(api.me.$get())).toMatchObject({ climbing: null, exp: 10, coins: 5 });
+  expect(await refusal(send(api, run.id, run.questionNo, solve(question, true)))).toBe(
+    "409 question_changed",
+  );
+  expect(await ok(api.me.$get())).toMatchObject({ climbing: null, exp: 10 * answers, coins: 5 });
   // Another one starts from the bottom.
   expect(await enter(api)).toMatchObject({ floor: 1, hp: 100, questionNo: 1 });
 });
@@ -120,8 +184,7 @@ test("coming back goes on with the same question", async () => {
 test("an answer sent twice counts once", async () => {
   const { api } = await player([library]);
   const run = await enter(api);
-  const answer = solve(run.question, true);
-  const first = await ok(send(api, run.id, 1, answer));
+  const first = await ok(send(api, run.id, 1, solve(run.question, true)));
   const later = await ok(send(api, run.id, 1, solve(run.question, false)));
   // The order of the next question's options may differ.
   const { question: _, ...expected } = first.run;
@@ -137,7 +200,7 @@ test("and so do two at the same moment", async () => {
     Array.from({ length: 6 }, () => ok(send(api, run.id, 1, answer))),
   );
   expect(results.map((result) => result.run.questionNo)).toEqual([2, 2, 2, 2, 2, 2]);
-  expect(await ok(api.me.$get())).toMatchObject({ exp: 10, coins: 5 });
+  expect(await ok(api.me.$get())).toMatchObject({ exp: 10 });
 });
 
 test("only one's own runs, only the question that is asked, only an answer of its kind", async () => {
@@ -153,17 +216,15 @@ test("only one's own runs, only the question that is asked, only an answer of it
   expect(await refusal(visitor().runs.$post({ json: { daily: false } }))).toBe("401 signed_out");
 });
 
-test("no climbing without enough words", async () => {
+test("no climbing without enough words there are questions about", async () => {
   const none = await player();
   expect(await refusal(none.api.runs.$post({ json: { daily: false } }))).toBe(
     "409 nothing_selected",
   );
   const { id } = await addLibrary("few", wordsOf("few", 9));
-  const few = await player([id]);
-  expect(await refusal(few.api.runs.$post({ json: { daily: false } }))).toBe("409 too_few_words");
   const { id: unasked } = await addLibrary("bare", wordsOf("bare", 12), false);
-  const bare = await player([unasked]);
-  expect(await refusal(bare.api.runs.$post({ json: { daily: false } }))).toBe("409 no_questions");
+  const few = await player([id, unasked]);
+  expect(await refusal(few.api.runs.$post({ json: { daily: false } }))).toBe("409 too_few_words");
 });
 
 test("a run goes on when its libraries have nothing left to ask", async () => {
@@ -181,8 +242,160 @@ test("a run goes on when its libraries have nothing left to ask", async () => {
   );
 });
 
+test("the first time a word is right counts for little, unless there was no time to read", async () => {
+  const { api, id } = await player([library]);
+  let run = await enter(api);
+  const soon = async (right: boolean, ms: number) => {
+    const word = run.question?.type === "context" ? run.question.word : "";
+    ({ run } = await ok(send(api, run.id, run.questionNo, solve(run.question, right), ms)));
+    const { days } = await db
+      .selectFrom("user_words as uw")
+      .innerJoin("words as w", "w.id", "uw.word_id")
+      .select(sql<number>`(extract(epoch FROM uw.due_at - now()) / 86400)::float8`.as("days"))
+      .where("uw.user_id", "=", id)
+      .where("w.text", "=", word)
+      .executeTakeFirstOrThrow();
+    return days;
+  };
+  expect(await soon(true, 20_000)).toBeLessThan(1.5);
+  expect(await soon(true, 100)).toBeGreaterThan(3);
+  expect(await soon(false, 20_000)).toBeLessThan(0.01);
+});
+
+test("new words are asked about in stories, those that have stayed also as translations", async () => {
+  const { id } = await player([library]);
+  const [fresh, old] = [words[1], words[2]];
+  if (!fresh || !old) throw new Error("Too few words");
+  const types = async (translate: boolean) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      const next = await nextQuestion(db, id, translate, Math.random);
+      const { type, word_id } = await db
+        .selectFrom("question_words")
+        .select(["type", "word_id"])
+        .where("question_id", "=", next ?? 0)
+        .executeTakeFirstOrThrow();
+      if (type === "translation") expect(word_id).toBe(old.id);
+      seen.add(type);
+    }
+    return [...seen].sort();
+  };
+  expect(await types(true)).toEqual(["context"]);
+  await db
+    .insertInto("user_words")
+    .values([
+      remembered(id, fresh.id, { stability: 1 }),
+      remembered(id, old.id, { stability: 9, due_at: new Date(Date.now() - 1000) }),
+    ])
+    .execute();
+  expect(await types(true)).toEqual(["context", "translation"]);
+  expect(await types(false)).toEqual(["context"]);
+});
+
+test("of the words due the one nearest to being forgotten comes first, and none twice in a row", async () => {
+  const { api, id } = await player([library]);
+  let run = await enter(api);
+  const hour = 3_600_000;
+  const now = Date.now();
+  const due = words.slice(20, 50);
+  await db
+    .insertInto("user_words")
+    .values(
+      due.map((word, i) =>
+        // Learned a day ago to be asked again an hour later, or a month ago for yesterday.
+        i === 7
+          ? remembered(id, word.id, {
+              last_review_at: new Date(now - 24 * hour),
+              due_at: new Date(now - 23 * hour),
+              stability: 1,
+            })
+          : remembered(id, word.id, {
+              last_review_at: new Date(now - 30 * 24 * hour),
+              due_at: new Date(now - 25 * hour),
+              stability: 1,
+            }),
+      ),
+    )
+    .execute();
+  const asked: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    ({ run } = await ok(send(api, run.id, run.questionNo, solve(run.question, true))));
+    if (run.question?.type !== "context") break;
+    asked.push(run.question.word);
+  }
+  for (const [i, word] of asked.entries()) expect(asked.slice(i + 1, i + 4)).not.toContain(word);
+  const reviewed = asked.filter((word) => due.some((d) => d.text === word));
+  expect(reviewed[0]).toBe(due[7]?.text);
+  // Among so many that wait, hardly a new one.
+  expect(reviewed.length).toBeGreaterThan(asked.length / 2);
+});
+
+test("new words are about as rare as someone can manage", async () => {
+  // From the hundredth word by frequency to the 23000th.
+  const { id: wide, words: all } = await addLibrary("wide", wordsOf("wide", 40));
+  for (const [i, { id }] of all.entries()) {
+    const rank = Math.round(100 * 1.15 ** i);
+    await db.updateTable("words").set({ rank }).where("id", "=", id).execute();
+  }
+  const { id } = await player([wide]);
+  const middleRank = async (reach: number) => {
+    await db.updateTable("users").set({ reach }).where("id", "=", id).execute();
+    const ranks: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      const next = await nextQuestion(db, id, false, Math.random);
+      const word = await db
+        .selectFrom("question_words as qw")
+        .innerJoin("words as w", "w.id", "qw.word_id")
+        .select("w.rank")
+        .where("qw.question_id", "=", next ?? 0)
+        .executeTakeFirstOrThrow();
+      ranks.push(word.rank ?? 0);
+    }
+    return ranks.sort((a, b) => a - b)[15];
+  };
+  expect(await middleRank(300)).toBeLessThan(1000);
+  expect(await middleRank(9000)).toBeGreaterThan(4000);
+});
+
+test("a right answer leads to rarer new words, a wrong one back to common ones", async () => {
+  const { api, id } = await player([library]);
+  const reach = async () =>
+    (await db.selectFrom("users").select("reach").where("id", "=", id).executeTakeFirstOrThrow())
+      .reach;
+  const start = await reach();
+  let run = await enter(api);
+  ({ run } = await ok(send(api, run.id, run.questionNo, solve(run.question, true))));
+  expect(await reach()).toBeGreaterThan(start);
+  await ok(send(api, run.id, run.questionNo, solve(run.question, false)));
+  const after = await reach();
+  expect(after).toBeLessThan(start);
+  // The daily challenge has its own idea of how rare a word should be.
+  const daily = await enter(api, true);
+  await ok(send(api, daily.id, daily.questionNo, solve(daily.question, true)));
+  expect(await reach()).toBe(after);
+});
+
+test("new words come from all of someone's libraries", async () => {
+  const other = await addLibrary("other", wordsOf("other", 20));
+  const { id } = await player([library, other.id]);
+  const from = new Set<number>();
+  for (let i = 0; i < 30; i++) {
+    const next = await nextQuestion(db, id, false, Math.random);
+    const { library_id } = await db
+      .selectFrom("question_words as qw")
+      .innerJoin("library_words as lw", "lw.word_id", "qw.word_id")
+      .select("lw.library_id")
+      .where("qw.question_id", "=", next ?? 0)
+      .executeTakeFirstOrThrow();
+    from.add(library_id);
+  }
+  expect(from).toEqual(new Set([library, other.id]));
+});
+
 test("a cloze is remembered word by word", async () => {
   const own = await addLibrary("fill", wordsOf("fill", 12));
+  // Too rare for a place by frequency, so the daily challenge has none of them.
+  await db.updateTable("words").set({ rank: null }).where("text", "like", "fill%").execute();
   const { api, id } = await player([own.id]);
   const [a, b, c, d] = own.words;
   if (!a || !b || !c || !d) throw new Error("Too few words");
@@ -212,25 +425,50 @@ test("a cloze is remembered word by word", async () => {
   expect(lapses.map((row) => row.soon)).toEqual([false, true, true, false]);
 });
 
-test("a translation is marked by the model, and commented on once asked", async () => {
-  const { api } = await player([library]);
+test("a translation is marked and commented on at once, and the same one not twice", async () => {
+  const { api, id } = await player([library]);
   const run = await enter(api);
   const [word] = words;
-  await put(run.id, await questionOf("translation", word?.id ?? 0));
-  const text = `Here is a ${word?.text ?? ""}.`;
-
-  model.away = true;
-  expect(await refusal(send(api, run.id, 1, { type: "translation", text }))).toBe("503 judge_away");
-  model.away = false;
-  model.marks = { meaning: 0.8, grammar: 0.75, word: 1 };
+  const translation = await questionOf("translation", word?.id ?? 0);
+  await put(run.id, translation);
+  const text = `There is a ${word?.text ?? ""} here.`;
+  model.marks = { ...good, meaning: 3, grammar: 2, word: true };
   const result = await ok(send(api, run.id, 1, { type: "translation", text }));
-  expect(result).toMatchObject({ correct: true, given: { score: 81, text } });
+  expect(result).toMatchObject({
+    correct: true,
+    given: { score: 70, text, comment: "写得好", better: "Better." },
+  });
+  const used = () =>
+    db
+      .selectFrom("model_usage")
+      .select(["calls", "credits"])
+      .where("user_id", "=", id)
+      .executeTakeFirst();
+  expect(await used()).toEqual({ calls: 1, credits: 0.05 });
 
-  const param = { id: String(run.id) };
-  const said = { comment: "写得好", better: "Better." };
-  expect(await ok(api.runs[":id"].comment.$post({ param, json: { no: 1 } }))).toEqual(said);
-  const { answers } = await ok(api.runs[":id"].$get({ param }));
-  expect(answers[0]?.given).toMatchObject(said);
+  await put(run.id, translation);
+  await ok(send(api, run.id, 2, { type: "translation", text: text.toUpperCase() }));
+  // Nor is it asked about what is plainly right.
+  await put(run.id, translation);
+  const perfect = `here is a ${word?.text ?? ""}`;
+  expect(await ok(send(api, run.id, 3, { type: "translation", text: perfect }))).toMatchObject({
+    correct: true,
+    given: { score: 100 },
+  });
+  expect(model.asked).toBe(1);
+  expect(await used()).toMatchObject({ calls: 1 });
+});
+
+test("what the model says decides: the word wrong is all wrong", async () => {
+  const { api } = await player([library]);
+  const run = await enter(api);
+  await put(run.id, await questionOf("translation", words[3]?.id ?? 0));
+  model.marks = { ...good, word: false };
+  const text = `It was ${words[3]?.text ?? ""} there.`;
+  expect(await ok(send(api, run.id, 1, { type: "translation", text }))).toMatchObject({
+    correct: false,
+    given: { score: 59 },
+  });
 });
 
 test.each([
@@ -241,78 +479,210 @@ test.each([
   const { api } = await player([library]);
   const run = await enter(api);
   await put(run.id, await questionOf("translation", words[0]?.id ?? 0));
-  model.away = true;
   const { given, correct } = await ok(send(api, run.id, 1, { type: "translation", text }));
   expect(correct).toBe(false);
   if (given.type !== "translation") throw new Error("Not a translation");
   expect(given.score).toBe(0);
   expect(given.fault).toContain(fault);
+  expect(model.asked).toBe(0);
 });
 
-test("words that are due come before new ones, and none twice in a row", async () => {
+test("when the model is away another question takes the place, and nothing is lost", async () => {
+  const { api } = await player([library]);
+  const run = await enter(api);
+  await put(run.id, await questionOf("translation", words[4]?.id ?? 0));
+  model.fails = away;
+  const text = `It is a ${words[4]?.text ?? ""} again.`;
+  expect(await refusal(send(api, run.id, 1, { type: "translation", text }))).toBe(
+    "503 question_replaced",
+  );
+  const after = await enter(api);
+  expect(after).toMatchObject({
+    id: run.id,
+    questionNo: 1,
+    hp: 100,
+    question: { type: "context" },
+  });
+});
+
+test("a translation sent several times over is marked once", async () => {
+  const { api } = await player([library]);
+  const { run, send: hand } = await translating(api, 5);
+  const speak = thinking();
+  const all = Array.from({ length: 5 }, () => ok(hand()));
+  await vi.waitFor(() => expect(model.asked).toBe(1));
+  speak();
+  const results = await Promise.all(all);
+  expect(results.map((result) => result.run.questionNo)).toEqual([2, 2, 2, 2, 2]);
+  expect(model.asked).toBe(1);
+  expect((await enter(api)).id).toBe(run.id);
+});
+
+test("a question kept until the day's marking was used up is replaced", async () => {
   const { api, id } = await player([library]);
-  const due = words.slice(20, 30);
-  let run = await enter(api);
+  const { send: hand } = await translating(api, 6);
   await db
-    .insertInto("user_words")
-    .values(
-      due.map((word) => ({
-        user_id: id,
-        word_id: word.id,
-        due_at: new Date("2026-01-01"),
-        last_review_at: new Date("2025-12-01"),
-        stability: 5,
-        stability_fast: 5,
-        difficulty: 5,
-        state: 2,
-        schedule_status: "review" as const,
-        learning_step: 0,
-        scheduled_days: 5,
-        reps: 3,
-        lapses: 0,
-      })),
-    )
+    .insertInto("model_usage")
+    .values({ day: dayOf(new Date()), user_id: id, calls: DAILY_TRANSLATIONS, credits: 1 })
     .execute();
-  const asked: string[] = [];
-  for (let i = 0; i < 12; i++) {
-    ({ run } = await ok(send(api, run.id, run.questionNo, solve(run.question, true))));
-    if (run.question && run.question.type !== "cloze") asked.push(run.question.word);
+  expect(await refusal(hand())).toBe("503 question_replaced");
+  expect(model.asked).toBe(0);
+});
+
+test("what the model says counts as used even when it is of no use", async () => {
+  const { api, id } = await player([library]);
+  const { send: hand } = await translating(api, 7);
+  model.fails = new LlmError("模型的回答不是 JSON", false, { credits: 0.02 });
+  expect(await refusal(hand())).toBe("503 question_replaced");
+  expect(
+    await db
+      .selectFrom("model_usage")
+      .select(["calls", "credits"])
+      .where("user_id", "=", id)
+      .execute(),
+  ).toEqual([{ calls: 1, credits: 0.02 }]);
+});
+
+test("a verdict on a question that has been replaced since counts for nothing", async () => {
+  const { api } = await player([library]);
+  const { run, send: hand } = await translating(api, 8);
+  model.marks = { ...good, meaning: 0 };
+  const speak = thinking();
+  const late = refusal(hand());
+  await vi.waitFor(() => expect(model.asked).toBe(1));
+  await put(run.id, await questionOf("context", words[9]?.id ?? 0));
+  speak();
+  expect(await late).toBe("409 question_changed");
+  expect(await enter(api)).toMatchObject({ id: run.id, questionNo: 1, hp: 100 });
+});
+
+test("health bought while an answer is being marked stays", async () => {
+  const { api, id } = await player([library]);
+  const { run, send: hand } = await translating(api, 10);
+  await db.updateTable("runs").set({ enemy_hp: 1 }).where("id", "=", run.id).execute();
+  await db.updateTable("users").set({ coins: 100 }).where("id", "=", id).execute();
+  const speak = thinking();
+  const result = ok(hand());
+  await vi.waitFor(() => expect(model.asked).toBe(1));
+  await ok(api.me.upgrade.$post({ json: { stat: "hp" } }));
+  speak();
+  expect((await result).run).toMatchObject({ floor: 2, hp: 110, maxHp: 110 });
+});
+
+test("the word right and the rest wrong is half known, also when it was marked before", async () => {
+  model.marks = { ...good, meaning: 0 };
+  for (let i = 0; i < 2; i++) {
+    const { api, id } = await player([library]);
+    const { send: hand } = await translating(api, 11);
+    expect(await ok(hand())).toMatchObject({ correct: false });
+    const { soon } = await db
+      .selectFrom("user_words")
+      .select(sql<boolean>`due_at < now() + interval '5 minutes'`.as("soon"))
+      .where("user_id", "=", id)
+      .executeTakeFirstOrThrow();
+    expect(soon).toBe(false);
   }
-  for (const [i, word] of asked.entries()) expect(asked.slice(i + 1, i + 4)).not.toContain(word);
-  const reviewed = asked.filter((word) => due.some((d) => d.text === word));
-  expect(reviewed.length).toBeGreaterThanOrEqual(6);
+  expect(model.asked).toBe(1);
+});
+
+test("guests can try so many questions, and go on where they were with an account", async () => {
+  const api = visitor();
+  const { id } = await ok(api.auth.guest.$post());
+  await ok(api.libraries.selected.$put({ json: { ids: [library] } }));
+  expect(await ok(api.me.$get())).toMatchObject({ left: TRIAL });
+  await answered(id, TRIAL - 1);
+  const run = await enter(api);
+  const last = await ok(send(api, run.id, 1, solve(run.question, true)));
+  expect(last.run).toMatchObject({ stop: "trial", question: null, ended: false });
+  expect(await refusal(send(api, run.id, 2, solve(run.question, true)))).toBe("403 trial_over");
+  expect(await enter(api)).toMatchObject({ id: run.id, stop: "trial", question: null });
+
+  await ok(api.auth.claim.$post({ json: { username: "tried-it", password: "secret1" } }));
+  const on = await enter(api);
+  expect(on).toMatchObject({ id: run.id, questionNo: 2, stop: null });
+  await ok(send(api, run.id, 2, solve(on.question, true)));
+});
+
+test("what costs more than playing needs an account", async () => {
+  const api = visitor();
+  await ok(api.auth.guest.$post());
+  const refused = "403 account_needed";
+  expect(await refusal(api.runs.$post({ json: { daily: true } }))).toBe(refused);
+  expect(await refusal(api.libraries.$post({ json: { name: "我的" } }))).toBe(refused);
+  expect(await refusal(api.words.$get({ query: { q: "a" } }))).toBe(refused);
+  expect(await refusal(api.words.recognize.$post({ json: { words: ["a"] } }))).toBe(refused);
+});
+
+test("with an account there is a limit for a day, and the next day more", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-03-03T05:00:00+08:00") });
+  const { api, id } = await player([library]);
+  const run = await enter(api);
+  await answered(id, DAILY_QUESTIONS);
+  expect(await refusal(send(api, run.id, 1, solve(run.question, true)))).toBe("403 day_full");
+  expect(await enter(api)).toMatchObject({ stop: "day", question: null });
+  vi.setSystemTime(new Date("2030-03-03T06:00:00+08:00"));
+  const on = await enter(api);
+  expect(on).toMatchObject({ id: run.id, stop: null });
+  await ok(send(api, run.id, 1, solve(on.question, true)));
+});
+
+test("translations stop at one's own share, and at everyone's", async () => {
+  const { mayTranslate } = await import("../limits/service.ts");
+  const { id, username } = await player([library]);
+  const other = await player([library]);
+  const day = dayOf(new Date());
+  expect(await mayTranslate({ id, username })).toBe(true);
+  expect(await mayTranslate({ id, username: null })).toBe(false);
+  await db.deleteFrom("model_usage").execute();
+  await db
+    .insertInto("model_usage")
+    .values({ day, user_id: id, calls: DAILY_TRANSLATIONS, credits: 1 })
+    .execute();
+  expect(await mayTranslate({ id, username })).toBe(false);
+  expect(await mayTranslate(other)).toBe(true);
+  await db.updateTable("model_usage").set({ credits: env.MODEL_CREDITS_A_DAY }).execute();
+  expect(await mayTranslate(other)).toBe(false);
+  await db.deleteFrom("model_usage").execute();
 });
 
 test("the daily challenge asks everyone the same, once a day, and ranks them", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-05-05T12:00:00+08:00") });
-  const [ann, bob] = [await player([library]), await player()];
+  const [ann, bob, eve] = [await player([library]), await player(), await player()];
   // Bought strength counts for nothing here.
-  await db.updateTable("users").set({ attack: 90, max_hp: 500 }).where("id", "=", ann.id).execute();
-  const right = 7;
-  async function climb({ api }: { api: Api }, wins: number) {
+  await db
+    .updateTable("users")
+    .set({ hp_level: 50, attack_level: 90, crit_level: 20 })
+    .where("id", "=", ann.id)
+    .execute();
+  async function climb({ api }: { api: Api }, answers: boolean[]) {
     let run = await enter(api, true);
     const asked = [];
     while (!run.ended) {
       asked.push(run.question?.id);
-      const answer = solve(run.question, asked.length <= wins);
+      const answer = solve(run.question, answers[asked.length - 1] ?? false);
       ({ run } = await ok(send(api, run.id, run.questionNo, answer)));
     }
     return { asked, run };
   }
+  const right = Array.from({ length: 4 }, () => true);
   const first = await climb(ann, right);
-  expect(first.run).toMatchObject({ day: "2030-05-05", maxHp: 100, attack: 10, floor: 3, exp: 0 });
+  expect(first.run).toMatchObject({ day: "2030-05-05", maxHp: 100, attack: 10, floor: 3 });
+  expect(first.run.enemyMaxHp).toBe(enemyAt(3, NO_LUCK).hp);
   const second = await climb(bob, right);
   expect(second.asked).toEqual(first.asked);
   expect(new Set(first.asked).size).toBe(first.asked.length);
   expect(await refusal(ann.api.runs.$post({ json: { daily: true } }))).toBe("409 day_done");
+  // As high, and with one more blow at the enemy there.
+  await climb(eve, [...right, true]);
 
   const { day, ranking, mine } = await ok(bob.api.daily.$get());
   expect(day).toBe("2030-05-05");
   expect(ranking.map(({ rank, name, floor }) => ({ rank, name, floor }))).toEqual([
-    { rank: 1, name: ann.username, floor: 3 },
-    { rank: 2, name: bob.username, floor: 3 },
+    { rank: 1, name: eve.username, floor: 3 },
+    { rank: 2, name: ann.username, floor: 3 },
+    { rank: 3, name: bob.username, floor: 3 },
   ]);
-  expect(mine).toMatchObject({ rank: 2, ended: true, mine: true });
+  expect(mine).toMatchObject({ rank: 3, ended: true, mine: true });
 
   vi.setSystemTime(new Date("2030-05-06T06:00:00+08:00"));
   expect(await ok(visitor().daily.$get())).toEqual({ day: "2030-05-06", ranking: [], mine: null });
@@ -348,7 +718,7 @@ test("the history: newest first, page by page", async () => {
     ended_at: new Date(),
   }));
   const made = await db.insertInto("runs").values(rows).returning("id").execute();
-  const answered = made.map((run) => ({
+  const given = made.map((run) => ({
     run_id: run.id,
     no: 1,
     user_id: id,
@@ -358,7 +728,7 @@ test("the history: newest first, page by page", async () => {
     given: JSON.stringify({ type: "context", choice: "是" }),
     events: "[]",
   }));
-  await db.insertInto("answers").values(answered).execute();
+  await db.insertInto("answers").values(given).execute();
   const page = await ok(api.runs.$get({ query: {} }));
   expect(page.more).toBe(true);
   expect(page.runs.map((run) => run.nth)).toEqual(Array.from({ length: 20 }, (_, i) => 25 - i));
@@ -370,20 +740,66 @@ test("the history: newest first, page by page", async () => {
   expect(detail.answers[0]).toMatchObject({ type: "context", content: { why: "因为" } });
 });
 
-test("upgrades cost coins, and more health is there at once", async () => {
+test("a new level brings coins, and says so", async () => {
+  const { api, id } = await player([library]);
+  await db.updateTable("users").set({ exp: 95 }).where("id", "=", id).execute();
+  const run = await enter(api);
+  const { events } = await ok(send(api, run.id, 1, solve(run.question, true)));
+  expect(events.at(-1)).toEqual({ type: "level_up", level: 2, coins: 20 });
+  expect(await ok(api.me.$get())).toMatchObject({ exp: 105, coins: 20 });
+});
+
+test("upgrades cost more each time, and more health is there at once", async () => {
   const { api, id } = await player([library]);
   const buy = (stat: "hp" | "attack" | "crit") => api.me.upgrade.$post({ json: { stat } });
+  const own = (set: object) => db.updateTable("users").set(set).where("id", "=", id).execute();
   expect(await refusal(buy("attack"))).toBe("409 cannot_afford");
-  await db.updateTable("users").set({ coins: 250, crit: 99 }).where("id", "=", id).execute();
+  await own({ coins: costOf(0) + costOf(1) });
   const run = await enter(api);
-  expect(await ok(buy("hp"))).toMatchObject({ maxHp: 101, coins: 150 });
-  expect(await enter(api)).toMatchObject({ id: run.id, hp: 101, maxHp: 101 });
-  expect(await ok(buy("crit"))).toMatchObject({ crit: 100, coins: 50 });
-  await db.updateTable("users").set({ coins: 500 }).where("id", "=", id).execute();
-  expect(await refusal(buy("crit"))).toBe("409 cannot_afford");
+  expect(await ok(buy("hp"))).toMatchObject({ levels: { hp: 1 }, coins: costOf(1) });
+  expect(await enter(api)).toMatchObject({ id: run.id, hp: 110, maxHp: 110 });
+  expect(await ok(buy("hp"))).toMatchObject({ levels: { hp: 2 }, coins: 0 });
+  await own({ coins: 9999, crit_level: 20 });
+  expect(await refusal(buy("crit"))).toBe("409 at_most");
+  await own({ coins: costOf(0) + costOf(1) + costOf(2) });
   const all = await Promise.allSettled(Array.from({ length: 8 }, () => ok(buy("attack"))));
-  expect(all.filter((one) => one.status === "fulfilled")).toHaveLength(5);
-  expect(await ok(api.me.$get())).toMatchObject({ attack: 15, coins: 0 });
+  expect(all.filter((one) => one.status === "fulfilled")).toHaveLength(3);
+  expect(await ok(api.me.$get())).toMatchObject({ levels: { attack: 3 }, coins: 0 });
+});
+
+test("health bought at the moment a climb starts counts for it", async () => {
+  const { api, id } = await player([library]);
+  const [buying, paid] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const purchase = db.transaction().execute(async (trx) => {
+    await trx.updateTable("users").set({ hp_level: 1 }).where("id", "=", id).execute();
+    buying.resolve();
+    await paid.promise;
+  });
+  await buying.promise;
+  const run = enter(api);
+  await new Promise((resolve) => {
+    setTimeout(resolve, 100);
+  });
+  paid.resolve();
+  await purchase;
+  expect(await run).toMatchObject({ hp: 110, maxHp: 110 });
+});
+
+test("buying strength in the middle of an answer never gets either stuck", async () => {
+  const { api, id } = await player([library]);
+  await db.updateTable("users").set({ coins: 1_000_000 }).where("id", "=", id).execute();
+  const buy = () => ok(api.me.upgrade.$post({ json: { stat: "hp" } }));
+  let run = await enter(api);
+  for (let i = 0; i < 15; i++) {
+    const [result] = await Promise.all([
+      ok(send(api, run.id, run.questionNo, solve(run.question, true))),
+      buy(),
+      buy(),
+      buy(),
+    ]);
+    ({ run } = result);
+  }
+  expect(await enter(api)).toMatchObject({ questionNo: 16, hp: 550, maxHp: 550 });
 });
 
 test("a question two people report is asked no more", async () => {

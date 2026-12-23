@@ -20,6 +20,14 @@ pnpm run deploy --seed    # 同时把 data/ 里的词典和题库写进去，只
 3. 按 [`deploy/nginx.conf`](../deploy/nginx.conf) 配反向代理。`X-Real-IP` 必须由它来写，登录限流按这个地址算。
 4. `pnpm run deploy --seed`。
 
+## 看用量
+
+```bash
+docker exec wordtower node scripts/stats.ts   # 在服务器上：最近七天的人数、答题数、模型花费，和报错的题
+```
+
+防滥用的线都在 `shared/limits.ts`：不注册能玩多少题，注册后一天能答多少题、让模型批改多少句。模型一天总共能花多少 credits 由服务器 `.env` 里的 `MODEL_CREDITS_A_DAY` 决定，花完当天就不再出翻译题，别的照常。
+
 ## 出问题时
 
 ```bash

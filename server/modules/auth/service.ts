@@ -1,6 +1,5 @@
 import { sql } from "kysely";
 import { DatabaseError } from "pg";
-import { START } from "../../../shared/battle.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
@@ -12,8 +11,6 @@ const lasting = sql<Date>`now() + make_interval(days => ${SESSION_DAYS})`;
 
 type Account = { username: string; password: string };
 
-const stats = { max_hp: START.maxHp, attack: START.attack, crit: START.crit };
-
 function nameTaken(error: unknown): never {
   if (error instanceof DatabaseError && error.constraint === "users_username") {
     throw new AppError(409, "name_taken", "这个用户名已经有人用了，换一个吧", { cause: error });
@@ -21,28 +18,26 @@ function nameTaken(error: unknown): never {
   throw error;
 }
 
-export async function register({ username, password }: Account) {
+export async function register({ username, password }: Account): Promise<Viewer> {
   const password_hash = await hashPassword(password);
-  const { id } = await db
+  return db
     .insertInto("users")
-    .values({ username, password_hash, ...stats })
-    .returning("id")
+    .values({ username, password_hash })
+    .returning(["id", "username"])
     .executeTakeFirstOrThrow()
     .catch(nameTaken);
-  return id;
 }
 
-export async function newGuest() {
-  const { id } = await db
+export async function newGuest(): Promise<Viewer> {
+  return db
     .insertInto("users")
-    .values(stats)
-    .returning("id")
+    .defaultValues()
+    .returning(["id", "username"])
     .executeTakeFirstOrThrow();
-  return id;
 }
 
 // Turns a guest into an account, with everything they have done.
-export async function claim(userId: number, { username, password }: Account) {
+export async function claim(userId: number, { username, password }: Account): Promise<Viewer> {
   const password_hash = await hashPassword(password);
   const { numUpdatedRows } = await db
     .updateTable("users")
@@ -52,21 +47,25 @@ export async function claim(userId: number, { username, password }: Account) {
     .executeTakeFirst()
     .catch(nameTaken);
   if (numUpdatedRows === 0n) throw new AppError(409, "not_guest", "你已经有账号了");
+  return { id: userId, username };
 }
 
 // Checked against when there is no such user, so that takes as long as a wrong password.
 const nobody = hashPassword("nobody");
 
-export async function login({ username, password }: Account) {
+export async function login({ username, password }: Account): Promise<Viewer> {
   const user = await db
     .selectFrom("users")
-    .select(["id", "password_hash"])
+    .select(["id", "username", "password_hash"])
     .where(sql`lower(username)`, "=", username.toLowerCase())
     .executeTakeFirst();
   const right = await checkPassword(password, user?.password_hash ?? (await nobody));
   if (!user || !right) throw new AppError(401, "wrong_password", "用户名或密码不对");
-  return user.id;
+  return { id: user.id, username: user.username };
 }
+
+// On so many devices at once; signing in on one more signs out of the one it was longest ago on.
+const MOST_SESSIONS = 10;
 
 export async function startSession(userId: number) {
   const token = newToken();
@@ -74,6 +73,9 @@ export async function startSession(userId: number) {
     .insertInto("sessions")
     .values({ token_hash: hashToken(token), user_id: userId, expires_at: lasting })
     .execute();
+  await sql`DELETE FROM sessions WHERE token_hash IN (
+    SELECT token_hash FROM sessions WHERE user_id = ${userId}
+    ORDER BY expires_at DESC OFFSET ${MOST_SESSIONS})`.execute(db);
   return token;
 }
 
@@ -109,12 +111,15 @@ export async function viewerOf(
   return { viewer, renewed: aging };
 }
 
+// Guests who haven't been back for this long won't be.
+const GUEST_DAYS = 14;
+
 // Sessions that have ended, and with their last one the guests nobody can come back as.
 export async function clearSessions() {
-  await db
-    .deleteFrom("sessions")
-    .where("expires_at", "<", sql<Date>`now()`)
-    .execute();
+  await sql`
+    DELETE FROM sessions s USING users u
+    WHERE u.id = s.user_id AND s.expires_at < now() + CASE WHEN u.username IS NULL
+      THEN make_interval(days => ${SESSION_DAYS - GUEST_DAYS}) ELSE interval '0' END`.execute(db);
   await db
     .deleteFrom("users as u")
     .where("u.username", "is", null)

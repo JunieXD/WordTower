@@ -9,6 +9,13 @@ import type { Route } from "./+types/tower.ts";
 
 export const meta: Route.MetaFunction = () => [{ title: `闯塔 - ${SITE}` }];
 
+// Where to go when a new run can't be started.
+const INSTEAD: Record<string, string> = {
+  too_few_words: "/library",
+  trial_over: "/profile",
+  day_full: "/home",
+};
+
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const [{ bestFloor }] = await Promise.all([signedIn(request), choicesSaved()]);
   // They may have gone elsewhere meanwhile, and entering starts a run.
@@ -20,14 +27,20 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     if (error instanceof ApiError && error.code === "nothing_selected") {
       throw redirect("/library?first=1");
     }
-    if (error instanceof ApiError && ["too_few_words", "no_questions"].includes(error.code)) {
+    if (error instanceof ApiError && error.code in INSTEAD) {
       toast(error.message, true);
-      throw redirect("/library");
+      throw redirect(INSTEAD[error.code] ?? "/home");
     }
     throw error;
   }
 }
 
 export default function Tower({ loaderData: { run, best } }: Route.ComponentProps) {
-  return <Battle key={`${run.id}:${run.questionNo}`} entered={run} best={best} />;
+  return (
+    <Battle
+      key={`${run.id}:${run.questionNo}:${run.question?.id ?? ""}`}
+      entered={run}
+      best={best}
+    />
+  );
 }

@@ -1,11 +1,12 @@
-import { markedWords, unmarked } from "../../../shared/question.ts";
-import type { Cloze, ContextGuess, Translation } from "../../../shared/schemas.ts";
-import { decide, pick, yes } from "../../platform/llm.ts";
-import { type Entry, formsOf, markWord, tokens } from "./words.ts";
+import { z } from "zod";
+import { type Entry, formsOf, markWord, tokens } from "../server/modules/questions/words.ts";
+import { markedWords, unmarked } from "../shared/question.ts";
+import type { Cloze, ContextGuess, Translation } from "../shared/schemas.ts";
+import { ask } from "./model.ts";
 import type { ContextDraft } from "./write.ts";
 
-// Whether a draft is fit to ask. First what a program can tell, then a model that hasn't seen the
-// answer: a question it can't solve has no clear answer, and is thrown away.
+// Whether a draft is fit to ask. First what a program can tell, then the model, which isn't told
+// the answer: a question it can't solve has no clear answer, and is thrown away.
 
 // The words of a text, other than the one it is about, that a reader at this level may not know.
 export type HardWords = (words: string[], easy: boolean) => Promise<string[]>;
@@ -67,26 +68,23 @@ export async function checkContext(
     (await vocabularyFault(story, [entry], hardWords, 3));
   if (fault) return no(fault);
 
-  const judged = await decide(
-    {
-      短文: story.replaceAll("[[", "【").replaceAll("]]", "】"),
-      单词: entry.text,
-      词典释义: entry.meaning,
-    },
-    {
-      solve: pick("短文里用【】标出的词，在这里是哪个意思？", {
-        c: distractors[1] ?? "",
-        a: meaning,
-        d: distractors[2] ?? "",
-        b: distractors[0] ?? "",
-      }),
-      sense: yes(`词典释义里有没有“${meaning}”这个意思？意思相近也算有。`),
-      story: yes("这篇短文是否通顺，情节前后连贯，没有自相矛盾？"),
-    },
-  );
-  if ((judged.solve.a ?? 0) < 0.65) return no("看着故事选不出正确答案");
-  if (judged.sense < 0.4) return no("词典里没有这个意思");
-  if (judged.story < 0.4) return no("故事不通顺");
+  // In an order that tells nothing.
+  const options = [meaning, ...distractors].sort();
+  const letters = ["A", "B", "C", "D"];
+  const value = await ask({
+    system: `你在做一道英语阅读题，顺便看看题目有没有毛病。只输出 JSON：{"answer":"A","sense":true,"story":true}
+- answer：短文里用【】标出的词在这里是哪个意思，选一个字母。
+- sense：你选的意思，词典释义里有没有，意思相近也算有。
+- story：短文是否通顺，情节前后连贯，没有自相矛盾。`,
+    user: `短文：${story.replaceAll("[[", "【").replaceAll("]]", "】")}\n单词：${entry.text}\n词典释义：${entry.meaning}\n${options.map((option, i) => `${letters[i] ?? ""}. ${option}`).join("\n")}`,
+    schema: z.object({ answer: z.string(), sense: z.boolean(), story: z.boolean() }),
+    maxTokens: 40,
+  });
+  if (options[letters.indexOf(value.answer.trim().charAt(0))] !== meaning) {
+    return no("看着故事选不出正确答案");
+  }
+  if (!value.sense) return no("词典里没有这个意思");
+  if (!value.story) return no("故事不通顺");
   return { ok: true, content: { story, meaning, distractors, why } };
 }
 
@@ -100,17 +98,18 @@ export async function checkTranslation(
   const en = markWord(draft.en.trim(), entry);
   if (!en) return no("译文里没有目标词");
   if (countWords(en) < 3 || countWords(en) > 30) return no("译文太短或太长");
-  const judged = await decide(
-    { 中文: zh, 英文: unmarked(en) },
-    {
-      same: yes("英文是否准确翻译了这句中文，没有多出或漏掉意思？"),
-      zh: yes("这句中文是否自然通顺，像平时会说的话？"),
-      en: yes("这句英文是否语法正确、地道？"),
-    },
-  );
-  if (judged.same < 0.6) return no("译文和中文对不上");
-  if (judged.zh < 0.4) return no("中文不自然");
-  if (judged.en < 0.5) return no("英文不地道");
+  const value = await ask({
+    system: `检查一句中文和它的英文译文。只输出 JSON：{"same":true,"zh":true,"en":true}
+- same：英文准确翻译了这句中文，没有多出或漏掉意思。
+- zh：这句中文自然通顺，像平时会说的话。
+- en：这句英文语法正确、地道。`,
+    user: `中文：${zh}\n英文：${unmarked(en)}`,
+    schema: z.object({ same: z.boolean(), zh: z.boolean(), en: z.boolean() }),
+    maxTokens: 40,
+  });
+  if (!value.same) return no("译文和中文对不上");
+  if (!value.zh) return no("中文不自然");
+  if (!value.en) return no("英文不地道");
   return { ok: true, content: { zh, en } };
 }
 
@@ -136,14 +135,13 @@ export async function checkCloze(
 
   let n = 0;
   const holes = text.replace(/\[\[.+?\]\]/g, () => `____(${++n})`);
-  const options = Object.fromEntries([...wanted].sort().map((word) => [word, word]));
-  const judged = await decide(
-    { 短文: holes },
-    Object.fromEntries(
-      blanks.map((_, i) => [`b${i}`, pick(`第 (${i + 1}) 个空填哪个词最合适？`, options)] as const),
-    ),
-  );
-  const unsure = blanks.findIndex((word, i) => (judged[`b${i}`]?.[word] ?? 0) < 0.55);
-  if (unsure >= 0) return no(`第 ${unsure + 1} 个空答案不唯一`);
+  const value = await ask({
+    system: `做一道完形填空：从给出的 4 个词里给每个空选一个，每个词用一次。只输出 JSON：{"answers":["第 1 个空的词","第 2 个","第 3 个","第 4 个"]}`,
+    user: `短文：${holes}\n可选：${[...wanted].sort().join("、")}`,
+    schema: z.object({ answers: z.array(z.string()).length(4) }),
+    maxTokens: 80,
+  });
+  const wrong = blanks.findIndex((word, i) => value.answers[i]?.trim().toLowerCase() !== word);
+  if (wrong >= 0) return no(`第 ${wrong + 1} 个空答案不唯一`);
   return { ok: true, content: { text, zh } };
 }

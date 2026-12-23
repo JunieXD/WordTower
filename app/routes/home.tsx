@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useRevalidator } from "react-router";
+import { Link, useRevalidator } from "react-router";
 import { dayOf, nextDayStart } from "../../shared/day.ts";
 import { api, ask } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
@@ -16,6 +16,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 
 export default function Home({ loaderData: { me, daily } }: Route.ComponentProps) {
   const { mine, ranking } = daily;
+  const guest = me.username === null;
   return (
     <div className="grid gap-6">
       <Panel className="p-0!">
@@ -36,6 +37,17 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
             <Icon name="sword" />
             {me.climbing ? `继续闯塔，第 ${me.climbing.floor} 层` : "开始闯塔"}
           </ButtonLink>
+          {guest ? (
+            <p className="mt-4 text-soft">
+              不注册还能玩 {me.left} 题。
+              <Link to="/profile" className="linked">
+                建个账号
+              </Link>
+              ，进度都留着。
+            </p>
+          ) : (
+            me.left <= 50 && <p className="mt-4 text-soft">今天还能答 {me.left} 题。</p>
+          )}
         </div>
       </Panel>
 
@@ -48,6 +60,7 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
           <Countdown day={daily.day} />
         </div>
         <p className="mt-2 mb-4 text-soft">
+          {guest && "建个账号就能参加。"}
           {mine
             ? `${mine.ended ? "今天爬到" : "正在"}第 ${mine.floor} 层，排第 ${mine.rank} 名`
             : ranking.length > 0
@@ -55,8 +68,12 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
               : "所有人的题都一样，今天还没有人上榜"}
         </p>
         <div className="flex flex-wrap gap-4">
-          {!mine?.ended && (
-            <ButtonLink to="/combat/daily">{mine ? "继续挑战" : "开始挑战"}</ButtonLink>
+          {guest ? (
+            <ButtonLink to="/profile">建个账号</ButtonLink>
+          ) : (
+            !mine?.ended && (
+              <ButtonLink to="/combat/daily">{mine ? "继续挑战" : "开始挑战"}</ButtonLink>
+            )
           )}
           <ButtonLink to="/ranking" look="plain">
             排行榜

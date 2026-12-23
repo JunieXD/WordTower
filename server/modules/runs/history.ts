@@ -111,7 +111,9 @@ export async function dailyOverview(userId: number | null) {
       "r.floor",
       "r.ended_at",
       "r.reached_at",
-      sql<number>`row_number() OVER (ORDER BY r.floor DESC, r.reached_at, r.id)`.as("rank"),
+      // Higher up, then further with the enemy there, then in fewer questions, then earlier.
+      sql<number>`row_number() OVER (
+        ORDER BY r.floor DESC, r.enemy_hp, r.question_no, r.reached_at, r.id)`.as("rank"),
     ])
     .where("r.day", "=", day);
   const rows = await db

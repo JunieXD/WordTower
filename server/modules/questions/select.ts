@@ -4,8 +4,24 @@ import type { Executor } from "../../platform/db.ts";
 
 // Which question comes next.
 
-// How often a word that is due goes before a new one.
-const REVIEW_SHARE = 0.75;
+// How often a new word comes although others are due. The more are, the less: someone who keeps
+// meeting new words while the old ones pile up ends up remembering few of either. In a simulation
+// of 40 questions a day over 90 days this and the order below left twice as many words really
+// remembered as one new word in four and the earliest due first.
+const newShare = (due: number) => Math.max(0.1, 0.4 * Math.exp(-due / 15));
+
+// Of the words due, which first: the one most likely to be forgotten, which is the one that has
+// waited longest for the time it was to be remembered.
+const URGENCY = sql`extract(epoch FROM now() - uw.last_review_at)
+  / greatest(1, extract(epoch FROM uw.due_at - uw.last_review_at))`;
+
+// Four words at once, once someone has met a few of them.
+const CLOZE_SHARE = 0.12;
+const WORDS_BEFORE_CLOZE = 15;
+
+// Using a word oneself is for those that have stayed for some days.
+const TRANSLATION_SHARE = 0.25;
+const DAYS_BEFORE_TRANSLATION = 3;
 
 async function first(query: ReturnType<typeof sql<{ question_id: number }>>, trx: Executor) {
   return (await query.execute(trx)).rows[0]?.question_id ?? null;
@@ -30,25 +46,31 @@ const inLibraries = (userId: number, word: "uw.word_id" | "qw.word_id") => sql<b
   SELECT 1 FROM library_words lw JOIN user_libraries ul USING (library_id)
   WHERE ul.user_id = ${userId} AND lw.word_id = ${sql.ref(word)})`;
 
-// The word to ask about: one that is due, a new one from the first library that has any, or
-// when there are neither the one due soonest. Never one from the last few questions. Each of these
-// goes along an index and stops at the first that will do.
-async function nextWord(
-  trx: Executor,
-  userId: number,
-  type: QuestionType,
-  recent: number[],
-  random: () => number,
-) {
+type Found = { word_id: number; stability: number | null };
+
+// A new word is the one of so many, taken at random, that is nearest to someone's reach.
+const LOOK_AT = 12;
+// What a word counts as that is too rare to have a place by frequency.
+const RAREST = 40_000;
+
+// The word to ask about: one that is due, a new one from any of their libraries, or when there are
+// neither the one due soonest. Never one from the last few questions.
+async function nextWord(trx: Executor, userId: number, due: number, random: () => number) {
+  const { rows: recent } = await sql<{ word_id: number }>`
+    SELECT qw.word_id FROM (
+      SELECT question_id FROM answers WHERE user_id = ${userId} ORDER BY answered_at DESC LIMIT 4
+    ) a JOIN question_words qw USING (question_id)`.execute(trx);
+  const passed = recent.map((row) => row.word_id);
   const askable = (word: "uw.word_id" | "lw.word_id") => sql`EXISTS (
       SELECT 1 FROM question_words qw
-      WHERE qw.word_id = ${sql.ref(word)} AND qw.type = ${type} AND NOT qw.retired)
-    AND ${sql.ref(word)} <> ALL (${recent}::int[])`;
-  const review = (when: ReturnType<typeof sql>) => sql<{ word_id: number }>`
-    SELECT uw.word_id FROM user_words uw
+      WHERE qw.word_id = ${sql.ref(word)} AND qw.type = 'context' AND NOT qw.retired)
+    AND ${sql.ref(word)} <> ALL (${passed}::int[])`;
+
+  const met = (when: ReturnType<typeof sql>, order: ReturnType<typeof sql>) => sql<Found>`
+    SELECT uw.word_id, uw.stability FROM user_words uw
     WHERE uw.user_id = ${userId} AND ${when}
       AND ${inLibraries(userId, "uw.word_id")} AND ${askable("uw.word_id")}
-    ORDER BY uw.due_at LIMIT 1`;
+    ORDER BY ${order} LIMIT 1`;
   // From a random place in the library on, and round to it again.
   const place = random();
   const unmet = (where: ReturnType<typeof sql>) => sql`
@@ -56,70 +78,78 @@ async function nextWord(
     WHERE lw.library_id = ul.library_id AND ${where} AND ${askable("lw.word_id")}
       AND NOT EXISTS (
         SELECT 1 FROM user_words uw WHERE uw.user_id = ${userId} AND uw.word_id = lw.word_id)
-    ORDER BY lw.shuffle LIMIT 1`;
-  const fresh = sql<{ word_id: number }>`
-    SELECT word.word_id FROM user_libraries ul
+    ORDER BY lw.shuffle LIMIT ${LOOK_AT}`;
+  const fresh = sql<Found>`
+    SELECT word.word_id, NULL AS stability
+    FROM (SELECT library_id FROM user_libraries WHERE user_id = ${userId} ORDER BY random()) ul
     CROSS JOIN LATERAL (
-      (${unmet(sql`lw.shuffle >= ${place}`)}) UNION ALL (${unmet(sql`lw.shuffle < ${place}`)})
-      LIMIT 1
+      SELECT near.word_id FROM (
+        (${unmet(sql`lw.shuffle >= ${place}`)}) UNION ALL (${unmet(sql`lw.shuffle < ${place}`)})
+        LIMIT ${LOOK_AT}
+      ) near
+      JOIN words w ON w.id = near.word_id
+      JOIN users u ON u.id = ${userId}
+      ORDER BY abs(ln(coalesce(w.rank, ${RAREST}) / u.reach)) LIMIT 1
     ) word
-    WHERE ul.user_id = ${userId}
-    ORDER BY ul.position LIMIT 1`;
-  const due = review(sql`uw.due_at <= now()`);
-  const order = random() < REVIEW_SHARE ? [due, fresh] : [fresh, due];
-  for (const query of [...order, review(sql`true`)]) {
+    LIMIT 1`;
+
+  const urgent = met(sql`uw.due_at <= now()`, sql`${URGENCY} DESC`);
+  const order = random() < newShare(due) ? [fresh, urgent] : [urgent, fresh];
+  for (const query of [...order, met(sql`true`, sql`uw.due_at`)]) {
     const word = (await query.execute(trx)).rows[0];
-    if (word) return word.word_id;
+    if (word) return word;
   }
   return null;
 }
 
-// For the tower, from the libraries someone learns from; null when there is nothing to ask.
+// A cloze they haven't had, of words from their libraries: with as many as possible that are due,
+// then that they have met.
+const clozeFor = (userId: number) => sql<{ question_id: number }>`
+  SELECT qw.question_id
+  FROM question_words qw
+  LEFT JOIN user_words uw ON uw.user_id = ${userId} AND uw.word_id = qw.word_id
+  WHERE qw.type = 'cloze' AND NOT qw.retired AND NOT EXISTS (
+    SELECT 1 FROM answers a WHERE a.user_id = ${userId} AND a.question_id = qw.question_id)
+  GROUP BY qw.question_id
+  HAVING bool_and(${inLibraries(userId, "qw.word_id")})
+  ORDER BY count(*) FILTER (WHERE uw.due_at <= now()) DESC, count(uw.word_id) DESC, random()
+  LIMIT 1`;
+
+// For the tower, from the libraries someone learns from; null when there is nothing to ask. A word
+// is first met in a story, later among others, and used in a sentence once it has stayed.
 export async function nextQuestion(
   trx: Executor,
   userId: number,
-  type: QuestionType,
+  translate: boolean,
   random: () => number,
 ): Promise<number | null> {
-  const { rows: recent } = await sql<{ word_id: number; question_id: number }>`
-    SELECT qw.word_id, qw.question_id FROM (
-      SELECT question_id FROM answers WHERE user_id = ${userId} ORDER BY answered_at DESC LIMIT 4
-    ) a JOIN question_words qw USING (question_id)`.execute(trx);
+  const { rows } = await sql<{ met: number; due: number }>`SELECT
+    (SELECT count(*) FROM (
+      SELECT 1 FROM user_words WHERE user_id = ${userId} LIMIT ${WORDS_BEFORE_CLOZE}) m) AS met,
+    (SELECT count(*) FROM (
+      SELECT 1 FROM user_words uw WHERE uw.user_id = ${userId} AND uw.due_at <= now()
+        AND ${inLibraries(userId, "uw.word_id")} LIMIT 60) d) AS due`.execute(trx);
+  const { met, due } = rows[0] ?? { met: 0, due: 0 };
 
-  // A cloze asks about four words at once, all of them to be from those libraries. One with words
-  // that are due goes first.
-  if (type === "cloze") {
-    const cloze = await first(
-      sql`
-        SELECT qw.question_id
-        FROM question_words qw
-        LEFT JOIN user_words uw ON uw.user_id = ${userId} AND uw.word_id = qw.word_id
-        WHERE qw.type = 'cloze' AND NOT qw.retired AND NOT EXISTS (
-          SELECT 1 FROM answers a WHERE a.user_id = ${userId} AND a.question_id = qw.question_id)
-        GROUP BY qw.question_id
-        HAVING bool_and(${inLibraries(userId, "qw.word_id")})
-        ORDER BY count(*) FILTER (WHERE uw.due_at <= now()) DESC, random()
-        LIMIT 1`,
-      trx,
-    );
+  if (met >= WORDS_BEFORE_CLOZE && random() < CLOZE_SHARE) {
+    const cloze = await first(clozeFor(userId), trx);
     if (cloze !== null) return cloze;
   }
-
-  const kind = type === "cloze" ? "context" : type;
-  const wordId = await nextWord(
-    trx,
-    userId,
-    kind,
-    recent.map((r) => r.word_id),
-    random,
-  );
-  if (wordId !== null) return first(questionOf(userId, kind, wordId), trx);
-  // Not every word has a translation yet.
-  return kind === "context" ? null : nextQuestion(trx, userId, "context", random);
+  const word = await nextWord(trx, userId, due, random);
+  if (!word) return null;
+  if (
+    translate &&
+    (word.stability ?? 0) >= DAYS_BEFORE_TRANSLATION &&
+    random() < TRANSLATION_SHARE
+  ) {
+    const translation = await first(questionOf(userId, "translation", word.word_id), trx);
+    if (translation !== null) return translation;
+  }
+  return first(questionOf(userId, "context", word.word_id), trx);
 }
 
-// In the middle of a run whose libraries have nothing left to ask, because they were changed or
-// their questions are still being written: of the words they have met, the one longest ago.
+// In the middle of a run whose libraries have nothing left to ask, because they were changed: of
+// the words they have met, the one longest ago.
 export async function metQuestion(trx: Executor, userId: number) {
   return first(
     sql`
@@ -132,32 +162,18 @@ export async function metQuestion(trx: Executor, userId: number) {
   );
 }
 
-// How hard the words of the daily challenge are, by how high it has got.
-const DAILY_TAGS: { upTo: number; weights: Record<string, number> }[] = [
-  { upTo: 5, weights: { zk: 50, gk: 30, cet4: 15, cet6: 5 } },
-  { upTo: 10, weights: { zk: 25, gk: 35, cet4: 25, cet6: 10, ky: 5 } },
-  { upTo: 15, weights: { zk: 10, gk: 25, cet4: 35, cet6: 20, ky: 10 } },
-  { upTo: 20, weights: { zk: 5, gk: 15, cet4: 35, cet6: 25, ky: 20 } },
-  { upTo: Infinity, weights: { gk: 10, cet4: 25, cet6: 35, ky: 30 } },
-];
-
-function dailyTag(floor: number, random: () => number) {
-  const weights = DAILY_TAGS.find(({ upTo }) => floor <= upTo)?.weights ?? {};
-  let roll = random() * 100;
-  for (const [tag, weight] of Object.entries(weights)) {
-    roll -= weight;
-    if (roll < 0) return tag;
-  }
-  return "cet4";
-}
+// How rare the words of the daily challenge are, by their place by frequency: about the 1400th on
+// the first floor, the 6000th on the tenth and the 28000th on the twentieth.
+const rarityAt = (floor: number) => Math.min(30_000, 1200 * 1.17 ** floor);
+const DAILY_CLOZE_SHARE = 0.15;
 
 // The day's question for this place, the same for everyone: chosen by whoever gets there first.
+// None that the model has to mark: it wouldn't mark all alike.
 export async function dailyQuestion(
   trx: Executor,
   day: string,
   floor: number,
   no: number,
-  type: QuestionType,
   random: () => number,
 ): Promise<number | null> {
   const chosen = () =>
@@ -171,20 +187,22 @@ export async function dailyQuestion(
   const already = await chosen();
   if (already) return already.question_id;
 
-  // About words the day hasn't asked about. Each kind falls back to the plentiful one.
-  for (const kind of new Set<QuestionType>([type, "context"])) {
+  // About words the day hasn't asked about, as near as can be to how rare they should be.
+  const wanted = rarityAt(floor);
+  const types = random() < DAILY_CLOZE_SHARE ? ["cloze", "context"] : ["context"];
+  for (const type of types) {
     const question = await first(
       sql`
-        SELECT qw.question_id
-        FROM libraries l JOIN library_words lw ON lw.library_id = l.id
-        JOIN question_words qw
-          ON qw.word_id = lw.word_id AND qw.type = ${kind} AND NOT qw.retired
-        WHERE l.tag = ${dailyTag(floor, random)} AND NOT EXISTS (
-          SELECT 1 FROM question_words mine
-          JOIN question_words asked ON asked.word_id = mine.word_id
-          JOIN daily_questions d ON d.question_id = asked.question_id AND d.day = ${day}
-          WHERE mine.question_id = qw.question_id)
-        ORDER BY random() LIMIT 1`,
+        SELECT question_id FROM (
+          SELECT qw.question_id, abs(ln(w.rank / ${wanted}::float8)) AS off
+          FROM words w JOIN question_words qw ON qw.word_id = w.id
+          WHERE qw.type = ${type} AND NOT qw.retired AND w.rank IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM question_words mine
+            JOIN question_words asked ON asked.word_id = mine.word_id
+            JOIN daily_questions d ON d.question_id = asked.question_id AND d.day = ${day}
+            WHERE mine.question_id = qw.question_id)
+          ORDER BY off LIMIT 200
+        ) near ORDER BY random() LIMIT 1`,
       trx,
     );
     if (question === null) continue;
@@ -194,7 +212,7 @@ export async function dailyQuestion(
       .onConflict((oc) => oc.doNothing())
       .execute();
     // Someone else may have been a moment faster: here, or with this question somewhere else.
-    return (await chosen())?.question_id ?? dailyQuestion(trx, day, floor, no, type, random);
+    return (await chosen())?.question_id ?? dailyQuestion(trx, day, floor, no, random);
   }
   return null;
 }

@@ -95,7 +95,6 @@
   position: absolute;
   z-index: 1;
   white-space: nowrap;
-  color: #fff;
   translate: -50% 0;
   animation: pop 1.2s steps(14) both;
 }

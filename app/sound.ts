@@ -39,6 +39,7 @@ const SOUNDS = {
   ],
   coin: tune("square", [880, 1175], 0.07, 0.12),
   climb: tune("square", [262, 330, 392, 523, 659], 0.09, 0.12),
+  level: tune("square", [523, 659, 784, 1047], 0.08, 0.12),
   fall: tune("triangle", [392, 370, 349, 262], 0.16, 0.35),
 } satisfies Record<string, Note[]>;
 

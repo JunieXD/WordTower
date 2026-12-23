@@ -9,7 +9,6 @@ Object.assign(process.env, {
   DATABASE_URL: databaseUrl(NAME),
   PUBLIC_URL: "http://localhost:3100",
   PORT: "3100",
-  FILL_QUESTIONS: "false",
   ECNU_API_KEY: "none",
 });
 

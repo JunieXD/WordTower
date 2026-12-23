@@ -11,7 +11,7 @@ test("registering signs in; the name can't be taken again, in any case", async (
   const api = visitor();
   expect(await ok(api.me.$get())).toBeNull();
   const me = await ok(api.auth.register.$post(account("Alice")));
-  expect(me).toMatchObject({ username: "Alice", coins: 0, maxHp: 100, attack: 10, crit: 0 });
+  expect(me).toMatchObject({ username: "Alice", coins: 0, levels: { hp: 0, attack: 0, crit: 0 } });
   expect(await ok(api.me.$get())).toEqual(me);
   expect(await refusal(visitor().auth.register.$post(account("alice")))).toBe("409 name_taken");
 });
@@ -30,9 +30,12 @@ test("signing in, and out", async () => {
   expect(await refusal(api.libraries.$get())).toBe("401 signed_out");
 });
 
-test.each(["a", "two words", "x".repeat(21), "<b>", ""])("%j is no name", async (name) => {
-  expect(await refusal(visitor().auth.register.$post(account(name)))).toBe("400 invalid_request");
-});
+test.each(["a", "two words", "x".repeat(21), "<b>", "", "Admin1", "管理员", "游客 5"])(
+  "%j is no name",
+  async (name) => {
+    expect(await refusal(visitor().auth.register.$post(account(name)))).toBe("400 invalid_request");
+  },
+);
 
 test("a guest keeps everything on getting an account", async () => {
   const api = visitor();
@@ -44,6 +47,15 @@ test("a guest keeps everything on getting an account", async () => {
     coins: 70,
   });
   expect(await refusal(api.auth.claim.$post(account("again")))).toBe("409 not_guest");
+});
+
+test("signing in everywhere signs out where it was longest ago", async () => {
+  const first = visitor();
+  await ok(first.auth.register.$post(account("everywhere")));
+  for (let i = 0; i < 9; i++) await ok(visitor().auth.login.$post(account("everywhere")));
+  expect(await ok(first.me.$get())).toMatchObject({ username: "everywhere" });
+  await ok(visitor().auth.login.$post(account("everywhere")));
+  expect(await ok(first.me.$get())).toBeNull();
 });
 
 test("a session ends 30 days after its last use, and takes a guest with it", async () => {

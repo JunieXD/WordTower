@@ -8,7 +8,7 @@ import { Dialog } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button, ButtonLink, Field, Meter, Notice, PageTitle, Panel } from "../components/ui.tsx";
-import { signedIn } from "../session.ts";
+import { isGuest, signedIn } from "../session.ts";
 import type { Route } from "./+types/libraries.ts";
 
 export const meta: Route.MetaFunction = () => [{ title: `词库 - ${SITE}` }];
@@ -54,15 +54,8 @@ export default function Libraries({ loaderData }: Route.ComponentProps) {
   }
 
   const ids = chosen.map((library) => library.id);
-  function swap(i: number, j: number) {
-    const next = [...ids];
-    const [a, b] = [next[i], next[j]];
-    if (a === undefined || b === undefined) return;
-    [next[i], next[j]] = [b, a];
-    void choose(next);
-  }
 
-  const create = (
+  const create = !isGuest() && (
     <Button look="plain" size="sm" onClick={() => setCreating(true)}>
       <Icon name="plus" />
       新建词库
@@ -70,7 +63,7 @@ export default function Libraries({ loaderData }: Route.ComponentProps) {
   );
   return (
     <>
-      <PageTitle icon="book" {...(!first && { action: create })}>
+      <PageTitle icon="book" action={!first && create}>
         {first ? "先选一个要背的词库" : "词库"}
       </PageTitle>
       {first && <p className="-mt-2 mb-5 text-soft">选好就开始。以后随时能换，也能几个一起背。</p>}
@@ -80,28 +73,13 @@ export default function Libraries({ loaderData }: Route.ComponentProps) {
           <h2 className="mb-4 text-lg">
             正在背
             {chosen.length > 1 && (
-              <span className="ml-3 text-base text-soft">新词从排在前面的先出</span>
+              <span className="ml-3 text-base text-soft">新词从这几个里轮着出</span>
             )}
           </h2>
           <ul className="grid gap-5">
-            {chosen.map((library, i) => (
+            {chosen.map((library) => (
               <li key={library.id}>
                 <Card library={library}>
-                  {chosen.length > 1 && (
-                    <>
-                      <OrderKey
-                        up
-                        name={library.name}
-                        disabled={i === 0}
-                        onClick={() => swap(i, i - 1)}
-                      />
-                      <OrderKey
-                        name={library.name}
-                        disabled={i === chosen.length - 1}
-                        onClick={() => swap(i, i + 1)}
-                      />
-                    </>
-                  )}
                   <Button
                     look="plain"
                     size="sm"
@@ -129,7 +107,9 @@ export default function Libraries({ loaderData }: Route.ComponentProps) {
 
       {others.length > 0 && (
         <section>
-          {chosen.length > 0 && <h2 className="mb-4 text-lg">其他词库</h2>}
+          <h2 className={chosen.length > 0 ? "mb-4 text-lg" : "sr-only"}>
+            {chosen.length > 0 ? "其他词库" : "可以背的词库"}
+          </h2>
           <ul className="grid gap-5 sm:grid-cols-2">
             {others.map((library) => (
               <li key={library.id}>
@@ -146,7 +126,9 @@ export default function Libraries({ loaderData }: Route.ComponentProps) {
               </li>
             ))}
           </ul>
-          {first && <div className="mt-6 flex items-center gap-4">或者背自己的词：{create}</div>}
+          {first && create && (
+            <div className="mt-6 flex items-center gap-4">或者背自己的词：{create}</div>
+          )}
         </section>
       )}
       {creating && <Create onClose={() => setCreating(false)} />}
@@ -154,33 +136,9 @@ export default function Libraries({ loaderData }: Route.ComponentProps) {
   );
 }
 
-function OrderKey({
-  up = false,
-  name,
-  disabled,
-  onClick,
-}: {
-  up?: boolean;
-  name: string;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      look="plain"
-      size="sm"
-      disabled={disabled}
-      onClick={onClick}
-      aria-label={`把${name}往${up ? "上" : "下"}移`}
-    >
-      <Icon name={up ? "up" : "down"} />
-    </Button>
-  );
-}
-
 // A library as a book, each in a colour of its own; the buttons below are the children.
 function Card({ library, children }: { library: Library; children: ReactNode }) {
-  const { name, words, learned, tag, id } = library;
+  const { name, words, unasked, learned, tag, id } = library;
   return (
     <Panel className="flex h-full flex-col gap-4 p-4!">
       <div className="flex items-center gap-4">
@@ -193,6 +151,7 @@ function Card({ library, children }: { library: Library; children: ReactNode }) 
           <h3 className="truncate text-lg leading-snug">{name}</h3>
           <p className="text-sm text-soft">
             {words} 个词{learned > 0 && `，学过 ${learned} 个`}
+            {unasked > 0 && `，${unasked} 个还没有题`}
           </p>
         </div>
       </div>

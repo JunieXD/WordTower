@@ -1,5 +1,7 @@
 import { useDeferredValue, useEffect, useState } from "react";
 import { useBlocker, useNavigate } from "react-router";
+import { FEWEST_WORDS } from "../../shared/battle.ts";
+import { MOST_WORDS } from "../../shared/limits.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf, type Word } from "../api.ts";
 import { Confirm, useConfirm } from "../components/dialog.tsx";
@@ -219,7 +221,10 @@ function Find({ has, onAdd }: { has: Set<number>; onAdd: (words: Word[]) => void
             >
               <div className="min-w-0 flex-1">
                 <p lang="en">{word.text}</p>
-                <p className="truncate text-sm text-soft lg:text-base">{firstMeaning(word)}</p>
+                <p className="truncate text-sm text-soft lg:text-base">
+                  {!word.asked && <span className="text-gold">还没有题，不会考到。</span>}
+                  {firstMeaning(word)}
+                </p>
               </div>
               <Button
                 size="sm"
@@ -288,7 +293,7 @@ function AddMany({
       </div>
       {missing && missing.length > 0 && (
         <Notice>
-          有 {missing.length} 个没认出来：{missing.slice(0, 30).join("、")}
+          词典里没有这 {missing.length} 个：{missing.slice(0, 30).join("、")}
           {missing.length > 30 && "……"}
         </Notice>
       )}
@@ -319,7 +324,9 @@ function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: number) =
         />
       )}
       {words.length === 0 && (
-        <p className="text-soft">还没有词，用上面的方法加几个。至少 10 个才能闯塔。</p>
+        <p className="text-soft">
+          还没有词，用上面的方法加几个。至少 {FEWEST_WORDS} 个才能闯塔，最多 {MOST_WORDS} 个。
+        </p>
       )}
       <ul>
         {shown.map((word) => (
@@ -329,7 +336,10 @@ function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: number) =
           >
             <div className="min-w-0 flex-1">
               <p lang="en">{word.text}</p>
-              <p className="truncate text-sm text-soft lg:text-base">{firstMeaning(word)}</p>
+              <p className="truncate text-sm text-soft lg:text-base">
+                {!word.asked && <span className="text-gold">还没有题，不会考到。</span>}
+                {firstMeaning(word)}
+              </p>
             </div>
             <button
               type="button"

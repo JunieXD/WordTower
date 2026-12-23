@@ -1,10 +1,13 @@
 import { sql } from "kysely";
-import { UPGRADE_COST, UPGRADES, type Upgrade } from "../../../shared/battle.ts";
+import { costOf, STRENGTHS, type Upgrade } from "../../../shared/battle.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
+import type { Viewer } from "../../platform/http.ts";
+import { questionsLeft } from "../limits/service.ts";
 
-export async function profileOf(userId: number) {
-  const [user, words, climbing] = await Promise.all([
+export async function profileOf(viewer: Viewer) {
+  const { id } = viewer;
+  const [user, words, climbing, left] = await Promise.all([
     db
       .selectFrom("users")
       .select([
@@ -12,12 +15,12 @@ export async function profileOf(userId: number) {
         "username",
         "exp",
         "coins",
-        "max_hp as maxHp",
-        "attack",
-        "crit",
+        "hp_level as hp",
+        "attack_level as attack",
+        "crit_level as crit",
         "best_floor as bestFloor",
       ])
-      .where("id", "=", userId)
+      .where("id", "=", id)
       .executeTakeFirstOrThrow(),
     // What they have met, and of that what is due in the libraries they learn from.
     db
@@ -33,51 +36,58 @@ export async function profileOf(userId: number) {
           )
           .as("due"),
       ])
-      .where("uw.user_id", "=", userId)
+      .where("uw.user_id", "=", id)
       .executeTakeFirstOrThrow(),
     db
       .selectFrom("runs")
       .select(["floor", "hp"])
-      .where("user_id", "=", userId)
+      .where("user_id", "=", id)
       .where("day", "is", null)
       .where("ended_at", "is", null)
       .executeTakeFirst(),
+    questionsLeft(viewer),
   ]);
+  const { hp, attack, crit, ...rest } = user;
   return {
-    ...user,
+    ...rest,
+    levels: { hp, attack, crit },
     learned: Number(words.learned),
     due: Number(words.due),
     // The climb they are in the middle of.
     climbing: climbing ?? null,
+    // Questions they can still answer: in all without an account, today with one.
+    left,
   };
 }
 
-const COLUMNS = { hp: "max_hp", attack: "attack", crit: "crit" } as const;
+const COLUMNS = { hp: "hp_level", attack: "attack_level", crit: "crit_level" } as const;
 
-export async function upgrade(userId: number, stat: Upgrade) {
+export async function upgrade(viewer: Viewer, stat: Upgrade) {
   const column = COLUMNS[stat];
   await db.transaction().execute(async (trx) => {
-    const { numUpdatedRows } = await trx
+    const { [column]: level, coins } = await trx
+      .selectFrom("users")
+      .select(["coins", column])
+      .where("id", "=", viewer.id)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    if (level >= STRENGTHS[stat].most) throw new AppError(409, "at_most", "已经升满了");
+    if (coins < costOf(level)) throw new AppError(409, "cannot_afford", "金币不够");
+    await trx
       .updateTable("users")
-      .set((eb) => ({
-        coins: eb("coins", "-", UPGRADE_COST),
-        [column]: eb(column, "+", UPGRADES[stat]),
-      }))
-      .where("id", "=", userId)
-      .where("coins", ">=", UPGRADE_COST)
-      .$if(stat === "crit", (qb) => qb.where("crit", "<", 100))
-      .executeTakeFirst();
-    if (numUpdatedRows === 0n) throw new AppError(409, "cannot_afford", "金币不够，或者已经升满了");
+      .set({ coins: coins - costOf(level), [column]: level + 1 })
+      .where("id", "=", viewer.id)
+      .execute();
     // More health is there at once, in the middle of a climb too.
     if (stat === "hp") {
       await trx
         .updateTable("runs")
-        .set((eb) => ({ hp: eb("hp", "+", UPGRADES.hp) }))
-        .where("user_id", "=", userId)
+        .set((eb) => ({ hp: eb("hp", "+", STRENGTHS.hp.step) }))
+        .where("user_id", "=", viewer.id)
         .where("day", "is", null)
         .where("ended_at", "is", null)
         .execute();
     }
   });
-  return profileOf(userId);
+  return profileOf(viewer);
 }

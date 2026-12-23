@@ -41,9 +41,11 @@ export const Given = z.discriminatedUnion("type", [
     score: z.number(),
     // Why it was wrong, when that was plain without the model.
     fault: z.string().optional(),
-    // What the model has to say, which comes a little later.
+    // What the model has to say about it otherwise, and the sentence put right.
     comment: z.string().optional(),
     better: z.string().optional(),
+    // Whether the word itself was used right, for when someone else writes the same.
+    wordRight: z.boolean().optional(),
   }),
 ]);
 export type Given = z.infer<typeof Given>;
@@ -56,7 +58,7 @@ export const BattleEvent = z.discriminatedUnion("type", [
     crit: z.boolean(),
     enemyHp: z.number(),
   }),
-  z.object({ type: z.literal("enemy_falls"), exp: z.number(), coins: z.number() }),
+  z.object({ type: z.literal("enemy_falls"), coins: z.number() }),
   z.object({
     type: z.literal("climb"),
     floor: z.number(),
@@ -66,5 +68,6 @@ export const BattleEvent = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("hurt"), damage: z.number(), hp: z.number() }),
   z.object({ type: z.literal("fall") }),
+  z.object({ type: z.literal("level_up"), level: z.number(), coins: z.number() }),
 ]);
 export type BattleEvent = z.infer<typeof BattleEvent>;

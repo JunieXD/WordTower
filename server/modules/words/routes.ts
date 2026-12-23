@@ -2,10 +2,17 @@ import { Hono } from "hono";
 import { sql } from "kysely";
 import { z } from "zod";
 import { db } from "../../platform/db.ts";
-import { body, type Env, query, signedIn } from "../../platform/http.ts";
+import { body, type Env, query, withAccount } from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
+import { hasQuestion } from "../libraries/service.ts";
 
-const COLUMNS = ["w.id", "w.text", "w.phonetic", "w.meaning"] as const;
+const COLUMNS = [
+  "w.id",
+  "w.text",
+  "w.phonetic",
+  "w.meaning",
+  hasQuestion(sql`w.id`).as("asked"),
+] as const;
 
 const SHOWN = 12;
 
@@ -63,27 +70,27 @@ async function recognize(typed: string[]) {
   for (const word of [...exact, ...forms])
     if (!byTyped.has(word.typed)) byTyped.set(word.typed, word);
   const found = new Map(
-    [...byTyped.values()].map(({ id, text, phonetic, meaning }) => [
+    [...byTyped.values()].map(({ id, text, phonetic, meaning, asked }) => [
       id,
-      { id, text, phonetic, meaning },
+      { id, text, phonetic, meaning, asked },
     ]),
   );
   return { found: [...found.values()], missing: unique.filter((word) => !byTyped.has(word)) };
 }
 
 export const wordRoutes = new Hono<Env>()
-  .get("/", signedIn, query(z.object({ q: z.string().trim().min(1).max(40) })), async (c) => {
-    rateLimit(`words:${c.var.viewer.id}`, 120, 60_000);
+  .get("/", withAccount, query(z.object({ q: z.string().trim().min(1).max(40) })), async (c) => {
+    rateLimit(`words:${c.var.viewer.id}`, 60, 60_000);
     return c.json(await search(c.req.valid("query").q));
   })
   .post(
     "/recognize",
-    signedIn,
+    withAccount,
     body(
       z.object({ words: z.array(z.string().max(60)).min(1).max(2000, "一次最多识别 2000 个词") }),
     ),
     async (c) => {
-      rateLimit(`words:${c.var.viewer.id}`, 120, 60_000);
+      rateLimit(`words:${c.var.viewer.id}`, 60, 60_000);
       return c.json(await recognize(c.req.valid("json").words));
     },
   );

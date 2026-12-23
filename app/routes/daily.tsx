@@ -8,20 +8,33 @@ import type { Route } from "./+types/daily.ts";
 
 export const meta: Route.MetaFunction = () => [{ title: `每日挑战 - ${SITE}` }];
 
+// Where to go when there is no challenge for them now.
+const INSTEAD: Record<string, string> = {
+  day_done: "/ranking",
+  account_needed: "/profile",
+  day_full: "/home",
+};
+
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const { bestFloor } = await signedIn(request);
   request.signal.throwIfAborted();
   try {
     return { best: bestFloor, run: await ask(api.runs.$post({ json: { daily: true } })) };
   } catch (error) {
-    if (error instanceof ApiError && error.code === "day_done") {
+    if (error instanceof ApiError && error.code in INSTEAD) {
       toast(error.message);
-      throw redirect("/ranking");
+      throw redirect(INSTEAD[error.code] ?? "/home");
     }
     throw error;
   }
 }
 
 export default function Daily({ loaderData: { run, best } }: Route.ComponentProps) {
-  return <Battle key={`${run.id}:${run.questionNo}`} entered={run} best={best} />;
+  return (
+    <Battle
+      key={`${run.id}:${run.questionNo}:${run.question?.id ?? ""}`}
+      entered={run}
+      best={best}
+    />
+  );
 }

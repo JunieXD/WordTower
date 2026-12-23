@@ -6,6 +6,10 @@ export function dayOf(now: Date) {
   return new Date(now.getTime() + SHIFT).toISOString().slice(0, 10);
 }
 
+export function dayStart(now: Date) {
+  return new Date(Math.floor((now.getTime() + SHIFT) / DAY) * DAY - SHIFT);
+}
+
 export function nextDayStart(now: Date) {
-  return new Date(Math.floor((now.getTime() + SHIFT) / DAY + 1) * DAY - SHIFT);
+  return new Date(dayStart(now).getTime() + DAY);
 }

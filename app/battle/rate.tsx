@@ -4,11 +4,13 @@ import { Dialog } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button, inputClass } from "../components/ui.tsx";
+import { isGuest } from "../session.ts";
 
-// What someone thinks of a question they had; `before`, the stars they gave it earlier.
+// What someone with an account thinks of a question they had; `before`, the stars they gave it earlier.
 export function Rate({ questionId, before = 0 }: { questionId: number; before?: number }) {
   const [given, setGiven] = useState(before);
   const [open, setOpen] = useState(false);
+  if (isGuest()) return null;
   return (
     <>
       <Button look="plain" size="sm" onClick={() => setOpen(true)}>

@@ -1,3 +1,4 @@
+import type { Stop } from "./limits.ts";
 import type { BattleEvent, Given } from "./schemas.ts";
 
 // What the server and the pages tell each other about a run.
@@ -30,7 +31,8 @@ export type RunView = {
   exp: number;
   coins: number;
   ended: boolean;
-  // Null once it has ended.
+  // Why there is no question although it hasn't ended.
+  stop: Stop | null;
   question: AskedQuestion | null;
 };
 

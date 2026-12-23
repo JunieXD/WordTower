@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { chat } from "../../platform/llm.ts";
-import type { Entry } from "./words.ts";
+import type { Entry } from "../server/modules/questions/words.ts";
+import { ask } from "./model.ts";
 
 // What the model is asked to write. What comes back is only a draft: check.ts decides what is kept.
 
@@ -16,7 +16,7 @@ distractors 的要求：
 - 这个词有别的常见义项时优先用它们。
 - 不能和 meaning 意思相近，互相也不能相近，不能只差量词、单位或程度。
 why 的要求：
-- 一两句中文解析，指出故事里的哪个线索说明是这个意思，不超过 45 个字，直接对读者说话。`;
+- 一两句中文解析，指出故事里的哪个线索说明是这个意思，不超过 45 个字，直接对读者说话。引用词句时用「」，不能出现双引号。`;
 
 const WRITER = `你为背单词的网站出题，读者是中国学生。只输出 JSON。`;
 
@@ -53,14 +53,15 @@ function describe(entry: Entry, extra = "") {
 }
 
 export async function writePairs(entries: Entry[]) {
-  const { value, credits } = await chat({
+  const { items } = await ask({
     system: PAIR,
     user: `目标词：\n${entries.map((entry, i) => `${i + 1}. ${describe(entry)}`).join("\n")}\n\n按顺序输出 {"items":[…]}，每个词一项，共 ${entries.length} 项。`,
     schema: Pair,
     maxTokens: 450 * entries.length,
     temperature: 0.8,
+    timeoutMs: 120_000,
   });
-  return { drafts: value.items, credits };
+  return items;
 }
 
 const Context = Pair.shape.items.element.pick({
@@ -80,14 +81,15 @@ ${RULES}
 输出 {"items":[{"word":"","story":"","meaning":"","distractors":["","",""],"why":""}]}`;
 
 export async function writeContexts(entries: (Entry & { used: string[] })[]) {
-  const { value, credits } = await chat({
+  const { items } = await ask({
     system: CONTEXT,
     user: `目标词：\n${entries.map((entry, i) => `${i + 1}. ${describe(entry, `，已经出过的意思：${entry.used.join("、")}`)}`).join("\n")}\n\n按顺序输出，每个词一项，共 ${entries.length} 项。`,
     schema: z.object({ items: z.array(Context) }),
     maxTokens: 330 * entries.length,
     temperature: 0.9,
+    timeoutMs: 120_000,
   });
-  return { drafts: value.items, credits };
+  return items;
 }
 
 const CLOZE = `${WRITER}用给出的 4 个目标词写一篇完形填空。
@@ -97,13 +99,13 @@ const CLOZE = `${WRITER}用给出的 4 个目标词写一篇完形填空。
 - zh：全文的中文翻译，自然完整，人名也译成中文，不夹英文，不带标记。
 输出 {"text":"","zh":""}`;
 
-export async function writeCloze(entries: Entry[]) {
-  const { value, credits } = await chat({
+export function writeCloze(entries: Entry[]) {
+  return ask({
     system: CLOZE,
     user: `其余单词用${entries.every((entry) => entry.easy) ? "初中词汇" : "高中词汇"}。目标词：\n${entries.map((entry) => `- ${entry.text}：${entry.meaning.replaceAll("\n", "；")}`).join("\n")}`,
     schema: z.object({ text: z.string(), zh: z.string() }),
     maxTokens: 900,
     temperature: 0.8,
+    timeoutMs: 120_000,
   });
-  return { draft: value, credits };
 }

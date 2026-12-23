@@ -32,6 +32,7 @@ async function register(page: Page, name = newName()) {
 // What the tests need of a run.
 const Run = z.object({
   id: z.number(),
+  hp: z.number(),
   questionNo: z.number(),
   question: z.object({ type: z.string() }),
 });
@@ -39,19 +40,27 @@ const Reply = z
   .union([z.object({ run: Run }), Run])
   .transform((reply) => ("run" in reply ? reply : { run: reply }));
 
+// The one question of four words there is (server.ts), as they go into its blanks.
+const CLOZE = ["clozeaaaa", "clozeabab", "clozeacac", "clozeadad"];
+
 const goOn = (page: Page) => page.getByRole("button", { name: /^(继续|看结算)$/ });
 
 // Answers whatever is asked. Of the made-up words the right answer is "word是".
 async function answer(page: Page, right: boolean) {
   const options = page.getByRole("button", { name: right ? /是$/ : /甲$/ });
   const field = page.getByRole("textbox", { name: "你的英文译文" });
-  await expect(options.or(field)).toBeVisible();
+  const four = page.getByRole("button", { name: CLOZE[0], exact: true });
+  await expect(options.or(field).or(four)).toBeVisible();
   if (await field.isVisible()) {
     // The model isn't there to mark a real one.
     await field.fill("没有");
     await field.press("Enter");
-  } else {
+  } else if (await options.isVisible()) {
     await options.click();
+  } else {
+    for (const word of right ? CLOZE : CLOZE.toReversed())
+      await page.getByRole("button", { name: word, exact: true }).click();
+    await page.getByRole("button", { name: "提交" }).click();
   }
   await expect(goOn(page)).toBeVisible();
 }
@@ -141,7 +150,7 @@ test("a library of one's own", async ({ page }) => {
       "clozeaaaa clozeabab clozeacac clozeadad clozeaeae clozeafaf clozeagag clozeahah clozeaiai clozeajaj zzzz",
     );
   await page.getByRole("button", { name: "识别 11 个词" }).click();
-  await expect(page.getByText("有 1 个没认出来：zzzz")).toBeVisible();
+  await expect(page.getByText("词典里没有这 1 个：zzzz")).toBeVisible();
 
   // Leaving now would lose it.
   await page.getByRole("link", { name: "主页" }).click();
@@ -203,9 +212,9 @@ test("goes on from where another device got to", async ({ page }) => {
     await field.press("Enter");
   }
   await expect(page.getByText("这一局在别处已经往前走了")).toBeVisible();
-  await expect(page.getByText("80/100")).toBeVisible();
+  await expect(page.getByText(`${run.hp}/100`)).toBeVisible();
   await answer(page, false);
-  await expect(page.getByText("70/100")).toBeVisible();
+  await expect(page.getByText(`${run.hp}/100`)).toBeHidden();
 });
 
 test("of quick choices the last one stays, however slow the first", async ({ page }) => {
@@ -230,4 +239,26 @@ test("of quick choices the last one stays, however slow the first", async ({ pag
   await saved;
   await page.reload();
   await expect(page.getByRole("button", { name: /^先不背/ })).toHaveCount(2);
+});
+
+test("at the end of the trial an account goes on with the same run", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "先玩一局" }).click();
+  await expect(page.getByRole("heading", { name: "先选一个要背的词库" })).toBeVisible();
+  // As the server says it when someone has had their questions.
+  await page.route("**/api/runs", async (route) => {
+    const response = await route.fetch();
+    const run = z
+      .object({})
+      .loose()
+      .parse(await response.json());
+    await route.fulfill({ response, json: { ...run, stop: "trial", question: null } });
+  });
+  await page.getByRole("button", { name: /个：cet4$/ }).click();
+  await expect(page.getByRole("heading", { name: /^试玩到这里/ })).toBeVisible();
+  await page.unroute("**/api/runs");
+  await page.getByLabel("用户名").fill(newName());
+  await page.getByLabel(/^密码/).fill("secret1");
+  await page.getByRole("button", { name: "接着爬" }).click();
+  await answer(page, true);
 });

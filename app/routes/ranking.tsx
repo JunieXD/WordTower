@@ -1,7 +1,7 @@
 import { SITE } from "../../shared/site.ts";
 import { api, ask, type Daily } from "../api.ts";
 import { ButtonLink, PageTitle, Panel } from "../components/ui.tsx";
-import { signedIn } from "../session.ts";
+import { isGuest, signedIn } from "../session.ts";
 import { Knight, px } from "../world/figure.tsx";
 import { Hall } from "../world/hall.tsx";
 import type { Route } from "./+types/ranking.ts";
@@ -55,7 +55,11 @@ export default function Ranking({ loaderData: { daily } }: Route.ComponentProps)
         {mine === null && (
           <div className="flex flex-wrap items-center justify-between gap-4 border-b-[length:var(--u)] border-line p-5">
             <p>{ranking.length === 0 ? "今天还没有人挑战，来拿第一。" : "你今天还没有挑战。"}</p>
-            <ButtonLink to="/combat/daily">开始挑战</ButtonLink>
+            {isGuest() ? (
+              <ButtonLink to="/profile">建个账号参加</ButtonLink>
+            ) : (
+              <ButtonLink to="/combat/daily">开始挑战</ButtonLink>
+            )}
           </div>
         )}
         <ol>
@@ -73,7 +77,8 @@ export default function Ranking({ loaderData: { daily } }: Route.ComponentProps)
         </ol>
       </Panel>
       <p className="mt-5 text-soft">
-        爬得高的在前，一样高的先到在前。每天早上 6 点换题，重新排名。
+        爬得高的在前；一样高的，看谁把那层的怪打得更惨，再看谁用的题少。每天早上 6
+        点换题，重新排名。
       </p>
     </>
   );

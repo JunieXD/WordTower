@@ -58,6 +58,13 @@ export interface LibraryWords {
   word_id: number;
 }
 
+export interface ModelUsage {
+  calls: number;
+  credits: number;
+  day: string;
+  user_id: number;
+}
+
 export interface QuestionFeedback {
   question_id: number;
   rating: number | null;
@@ -114,14 +121,18 @@ export interface UserLibraries {
 
 export interface Users {
   attack: Generated<number>;
+  attack_level: Generated<number>;
   best_floor: Generated<number>;
   coins: Generated<number>;
   created_at: Generated<Timestamp>;
   crit: Generated<number>;
+  crit_level: Generated<number>;
   exp: Generated<number>;
+  hp_level: Generated<number>;
   id: Generated<number>;
   max_hp: Generated<number>;
   password_hash: string | null;
+  reach: Generated<number>;
   username: string | null;
 }
 
@@ -162,6 +173,7 @@ export interface DB {
   daily_questions: DailyQuestions;
   libraries: Libraries;
   library_words: LibraryWords;
+  model_usage: ModelUsage;
   question_feedback: QuestionFeedback;
   question_words: QuestionWords;
   questions: Questions;

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { UPGRADE_COST, UPGRADES, type Upgrade } from "../../shared/battle.ts";
+import { costOf, fighterOf, STRENGTHS, type Upgrade } from "../../shared/battle.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
@@ -18,12 +18,12 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 }
 
 const STATS = [
-  { stat: "hp", field: "maxHp", name: "血量", what: "能多挨几下", unit: "", icon: "heart" },
+  { stat: "hp", field: "maxHp", name: "血量", what: "多挨几下", unit: "", icon: "heart" },
   {
     stat: "attack",
     field: "attack",
     name: "攻击",
-    what: "一题打掉多少血",
+    what: "每答对一题的伤害",
     unit: "",
     icon: "sword",
   },
@@ -43,13 +43,18 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
   const [bought, setBought] = useState<{ no: number; text: string } | null>(null);
   const knight = useRef<KnightHandle>(null);
 
+  const fighter = fighterOf(me.levels);
+
   async function buy({ stat, name, unit }: (typeof STATS)[number]) {
     setBuying(stat);
     try {
       const after = await ask(api.me.upgrade.$post({ json: { stat } }));
       setHere(after);
       setMe(after);
-      setBought((last) => ({ no: (last?.no ?? 0) + 1, text: `${name} +${UPGRADES[stat]}${unit}` }));
+      setBought((last) => ({
+        no: (last?.no ?? 0) + 1,
+        text: `${name} +${STRENGTHS[stat].step}${unit}`,
+      }));
       sound("coin");
       if (stat !== "hp") knight.current?.act("attack");
     } catch (error) {
@@ -86,38 +91,50 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
           )}
         </Hall>
         <ul>
-          {STATS.map((one) => (
-            <li
-              key={one.stat}
-              className="flex items-center gap-4 border-b-[length:var(--u)] border-line p-4 last:border-b-0 sm:px-5"
-            >
-              <Icon name={one.icon} className="text-3xl" />
-              <div className="min-w-0 flex-1">
-                <h2 className="text-lg leading-snug">
-                  {one.name} {me[one.field]}
-                  {one.unit}
-                </h2>
-                <p className="text-sm text-soft">{one.what}</p>
-              </div>
-              <Button
-                busy={buying === one.stat}
-                disabled={
-                  buying !== null ||
-                  me.coins < UPGRADE_COST ||
-                  (one.stat === "crit" && me.crit >= 100)
-                }
-                aria-label={`${one.name}加 ${UPGRADES[one.stat]}${one.unit}，${UPGRADE_COST} 金币`}
-                onClick={() => void buy(one)}
+          {STATS.map((one) => {
+            const { step, most } = STRENGTHS[one.stat];
+            const level = me.levels[one.stat];
+            const cost = costOf(level);
+            const full = level >= most;
+            return (
+              <li
+                key={one.stat}
+                className="flex items-center gap-4 border-b-[length:var(--u)] border-line p-4 last:border-b-0 sm:px-5"
               >
-                <Icon name="coin" />
-                {UPGRADE_COST}
-              </Button>
-            </li>
-          ))}
+                <Icon name={one.icon} className="text-3xl" />
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-lg leading-snug">
+                    {one.name} {fighter[one.field]}
+                    {one.unit}
+                    {!full && (
+                      <span className="ml-2 text-base text-good">
+                        +{step}
+                        {one.unit}
+                      </span>
+                    )}
+                  </h2>
+                  <p className="text-sm text-soft">{one.what}</p>
+                </div>
+                {full ? (
+                  <span className="text-soft">升满了</span>
+                ) : (
+                  <Button
+                    busy={buying === one.stat}
+                    disabled={buying !== null || me.coins < cost}
+                    aria-label={`${one.name}加 ${step}${one.unit}，${cost} 金币`}
+                    onClick={() => void buy(one)}
+                  >
+                    <Icon name="coin" />
+                    {cost}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </Panel>
       <p className="mt-5 text-soft">
-        闯塔每过一层都有金币。每日挑战里大家的能力一样，不受升级影响。
+        每过一层、每升一级都有金币。越往上怪物打得越狠，升级能让你爬得更高。每日挑战里大家的能力一样，不看升级。
       </p>
     </>
   );

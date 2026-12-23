@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { fighterOf } from "../../shared/battle.ts";
 import { levelOf } from "../../shared/level.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf } from "../api.ts";
@@ -40,6 +41,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const { confirm, asking } = useConfirm();
   const { level, exp, need } = levelOf(me.exp);
+  const { maxHp, attack, crit } = fighterOf(me.levels);
   const guest = me.username === null;
 
   async function leave() {
@@ -79,13 +81,13 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
           </div>
           <dl className="grid grid-cols-3 gap-x-3 gap-y-5 border-t-[length:var(--u)] border-line p-5">
             <Stat icon="heart" name="血量">
-              {me.maxHp}
+              {maxHp}
             </Stat>
             <Stat icon="sword" name="攻击">
-              {me.attack}
+              {attack}
             </Stat>
             <Stat icon="bolt" name="暴击率">
-              {me.crit}%
+              {crit}%
             </Stat>
             <Stat icon="flag" name="最高层">
               {me.bestFloor}
@@ -102,7 +104,10 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
         {guest && (
           <Panel>
             <h2 className="mb-1 text-lg">建个账号</h2>
-            <p className="mb-5 text-soft">现在的进度会留在账号里，换手机也能接着爬。</p>
+            <p className="mb-5 text-soft">
+              {me.left > 0 ? `不注册还能玩 ${me.left} 题。` : "不注册能玩的题已经用完了。"}
+              建了账号，进度都留着，能参加每日挑战、自建词库，换手机也能接着爬。
+            </p>
             <AccountForm
               fresh
               submit="保存进度"

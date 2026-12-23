@@ -9,10 +9,16 @@ import { dailyRoutes, questionRoutes, runRoutes } from "./modules/runs/routes.ts
 import { wordRoutes } from "./modules/words/routes.ts";
 import { db } from "./platform/db.ts";
 import { env } from "./platform/env.ts";
-import { type Env, handleError } from "./platform/http.ts";
+import { clientIp, type Env, handleError } from "./platform/http.ts";
+import { rateLimit } from "./platform/rate-limit.ts";
 
 const api = new Hono<Env>()
   .use(compress())
+  .use(async (c, next) => {
+    // Per address, which a whole school may share.
+    rateLimit(`all:${clientIp(c)}`, 3000, 60_000);
+    await next();
+  })
   .use(csrf({ origin: env.PUBLIC_URL }))
   .use(bodyLimit({ maxSize: 200 * 1024 }))
   .use(whoAsks)

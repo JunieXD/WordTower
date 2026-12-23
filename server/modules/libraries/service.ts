@@ -1,8 +1,12 @@
 import { sql } from "kysely";
+import { MOST_LIBRARIES } from "../../../shared/limits.ts";
 import { db, type Executor } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 
-const MOST_LIBRARIES = 50;
+// Whether there is anything to ask about a word.
+export const hasQuestion = (word: ReturnType<typeof sql>) => sql<boolean>`EXISTS (
+  SELECT 1 FROM question_words qw
+  WHERE qw.word_id = ${word} AND qw.type = 'context' AND NOT qw.retired)`;
 
 const missing = () => new AppError(404, "not_found", "没有这个词库");
 
@@ -14,11 +18,15 @@ export async function listLibraries(userId: number) {
     name: string;
     description: string;
     words: number;
+    // Those nothing can be asked about, in a library of one's own.
+    unasked: number;
     learned: number;
     position: number | null;
   }>`
     SELECT l.id, l.tag, l.name, l.description, ul.position,
       (SELECT count(*) FROM library_words lw WHERE lw.library_id = l.id) AS words,
+      (SELECT count(*) FROM library_words lw WHERE l.owner_id IS NOT NULL
+        AND lw.library_id = l.id AND NOT ${hasQuestion(sql`lw.word_id`)}) AS unasked,
       (SELECT count(*) FROM library_words lw JOIN user_words uw USING (word_id)
         WHERE lw.library_id = l.id AND uw.user_id = ${userId}) AS learned
     FROM libraries l
@@ -28,7 +36,7 @@ export async function listLibraries(userId: number) {
   return rows;
 }
 
-// Learns from these from now on, new words from the first of them first.
+// Learns from these from now on.
 export async function selectLibraries(userId: number, ids: number[]) {
   const wanted = [...new Set(ids)];
   await db.transaction().execute(async (trx) => {
@@ -84,7 +92,7 @@ export async function ownLibrary(userId: number, id: number) {
   const words = await db
     .selectFrom("library_words as lw")
     .innerJoin("words as w", "w.id", "lw.word_id")
-    .select(["w.id", "w.text", "w.phonetic", "w.meaning"])
+    .select(["w.id", "w.text", "w.phonetic", "w.meaning", hasQuestion(sql`w.id`).as("asked")])
     .where("lw.library_id", "=", id)
     .orderBy("w.text")
     .execute();

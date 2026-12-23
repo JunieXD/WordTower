@@ -8,6 +8,9 @@ export function setMe(value: Me | null) {
   me = value;
 }
 
+// Someone playing without an account.
+export const isGuest = () => me?.username === null;
+
 export async function refreshMe() {
   me = await ask(api.me.$get());
   return me;

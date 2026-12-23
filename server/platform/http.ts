@@ -23,6 +23,19 @@ export const signedIn = createMiddleware<{ Variables: Asker & { viewer: Viewer }
   },
 );
 
+// And only those with an account. Guests just play.
+export const withAccount = createMiddleware<{ Variables: Asker & { viewer: Viewer } }>(
+  async (c, next) => {
+    const { asker } = c.var;
+    if (!asker) throw new AppError(401, "signed_out", "请先登录");
+    if (asker.username === null) {
+      throw new AppError(403, "account_needed", "先建个账号才能用这个，进度都会留着");
+    }
+    c.set("viewer", asker);
+    await next();
+  },
+);
+
 function refuse(result: { success: boolean; error?: { issues: { message: string }[] } }) {
   if (result.success) return;
   throw new AppError(400, "invalid_request", result.error?.issues[0]?.message ?? "请求内容不正确");

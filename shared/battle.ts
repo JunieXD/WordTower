@@ -2,29 +2,39 @@ import type { QuestionType } from "./question.ts";
 import type { BattleEvent } from "./schemas.ts";
 
 // The rules of the fight, for the server, which decides every one, and for the pages, which
-// describe them.
+// describe them. `node scripts/balance.ts` shows what they come to: how high someone gets, and
+// after how many questions. A climb should take a newcomer five to ten minutes and nobody more
+// than half an hour, however strong they have become.
 
-export const START = { maxHp: 100, attack: 10, crit: 0 };
+// How far someone has taken each of their strengths.
+export type Levels = { hp: number; attack: number; crit: number };
+export type Upgrade = keyof Levels;
 
-// What coins buy.
-export const UPGRADE_COST = 100;
-export const UPGRADES = { hp: 1, attack: 1, crit: 1 };
-export type Upgrade = keyof typeof UPGRADES;
+// What they start with, what a step adds, and how many steps there are at most.
+export const STRENGTHS = {
+  hp: { from: 100, step: 10, most: 1000 },
+  attack: { from: 10, step: 1, most: 1000 },
+  // Chance of a hit that counts double, in percent.
+  crit: { from: 5, step: 2, most: 20 },
+};
+
+// What the next step costs.
+export const costOf = (level: number) => 30 + 15 * level;
+
+export type Fighter = { maxHp: number; attack: number; crit: number };
+
+export function fighterOf(levels: Levels): Fighter {
+  const at = (stat: Upgrade) => STRENGTHS[stat].from + STRENGTHS[stat].step * levels[stat];
+  return { maxHp: at("hp"), attack: at("attack"), crit: at("crit") };
+}
+
+// In the daily challenge everyone is equally strong and nothing is left to luck.
+export const EVEN: Fighter = { ...fighterOf({ hp: 0, attack: 0, crit: 0 }), crit: 0 };
+export const NO_LUCK = () => 0.5;
 
 // Fewer words than this and the same ones keep coming.
 export const FEWEST_WORDS = 10;
 
-// The daily challenge is the same for everyone, whatever they have bought.
-export const DAILY = {
-  maxHp: 100,
-  attack: 10,
-  enemyHp: 30,
-  enemyAttack: 10,
-  healEvery: 5,
-  heal: 50,
-};
-
-export type Fighter = { attack: number; maxHp: number; crit: number };
 export type RunState = {
   floor: number;
   hp: number;
@@ -33,23 +43,23 @@ export type RunState = {
   enemyAttack: number;
 };
 
-export function enemyOf(floor: number, daily: boolean, random: () => number) {
-  if (daily) return { hp: DAILY.enemyHp, attack: DAILY.enemyAttack };
-  return { hp: 10 + Math.floor(floor * random()), attack: 10 + Math.floor(floor * random()) };
+// Its blows grow one power faster than its health. That way strength takes someone higher up
+// instead of making the climb longer.
+export function enemyAt(floor: number, random: () => number) {
+  const about = (n: number) => Math.round(n * (0.85 + 0.3 * random()));
+  return { hp: about(13 + 2 * floor), attack: about(8 + 0.8 * floor + 0.14 * floor ** 2) };
 }
 
-export function rewardOf(floor: number) {
-  return { exp: floor * 10, coins: floor * 5 };
-}
+export const coinsFor = (floor: number) => 4 + floor;
 
-export function questionTypeFor(floor: number, random: () => number): QuestionType {
-  const others = Math.min(5 + floor * 0.5, 10);
-  const roll = random() * 100;
-  return roll < others ? "cloze" : roll < others * 2 ? "translation" : "context";
-}
+// Every so many floors there is a rest, which gives back this share of all health.
+export const REST = { every: 5, share: 0.2 };
 
-export function startOf(fighter: Fighter, daily: boolean, random: () => number): RunState {
-  const enemy = enemyOf(1, daily, random);
+// For a right answer: what is learned counts, not how high up.
+export const EXP: Record<QuestionType, number> = { context: 10, cloze: 20, translation: 20 };
+
+export function startOf(fighter: Fighter, random: () => number): RunState {
+  const enemy = enemyAt(1, random);
   return {
     floor: 1,
     hp: fighter.maxHp,
@@ -64,7 +74,6 @@ export function resolve(
   before: RunState,
   correct: boolean,
   fighter: Fighter,
-  daily: boolean,
   random: () => number,
 ): { after: RunState; events: BattleEvent[] } {
   if (!correct) {
@@ -81,12 +90,11 @@ export function resolve(
   const events: BattleEvent[] = [{ type: "strike", damage, crit, enemyHp }];
   if (enemyHp > 0) return { after: { ...before, enemyHp }, events };
 
-  const reward = daily ? { exp: 0, coins: 0 } : rewardOf(before.floor);
-  events.push({ type: "enemy_falls", ...reward });
+  events.push({ type: "enemy_falls", coins: coinsFor(before.floor) });
   const floor = before.floor + 1;
-  const enemy = enemyOf(floor, daily, random);
-  const heals = daily && before.floor % DAILY.healEvery === 0;
-  const hp = heals ? Math.min(fighter.maxHp, before.hp + DAILY.heal) : before.hp;
+  const enemy = enemyAt(floor, random);
+  const rest = before.floor % REST.every === 0 ? Math.round(fighter.maxHp * REST.share) : 0;
+  const hp = Math.min(fighter.maxHp, before.hp + rest);
   events.push({ type: "climb", floor, healed: hp - before.hp, hp, enemyHp: enemy.hp });
   return {
     after: { floor, hp, enemyHp: enemy.hp, enemyMaxHp: enemy.hp, enemyAttack: enemy.attack },

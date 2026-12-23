@@ -7,9 +7,8 @@ export const env = z
     PUBLIC_URL: z.url().transform((url) => new URL(url).origin),
     ECNU_API_KEY: z.string().min(1),
     PORT: z.coerce.number().int().default(3000),
-    // Whether to write questions for the words that have none. Off where another copy does.
-    FILL_QUESTIONS: z.stringbool().default(true),
-    // How many requests to the chat model may run at once. The account allows 3.
-    CHAT_SLOTS: z.coerce.number().int().min(1).max(3).default(2),
+    // What the model may be used for in a day, for everyone together, in the school's credits. The
+    // account has 25000 for seven days. Marking a translation takes 0.03 to 0.07.
+    MODEL_CREDITS_A_DAY: z.coerce.number().min(0).default(50),
   })
   .parse(process.env);

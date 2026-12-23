@@ -1,9 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { Answer } from "../../../shared/schemas.ts";
-import { AppError } from "../../platform/errors.ts";
-import { body, type Env, Id, idParam, query, signedIn } from "../../platform/http.ts";
-import { LlmError } from "../../platform/llm.ts";
+import { body, type Env, Id, idParam, query, signedIn, withAccount } from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
 import { giveFeedback } from "../questions/feedback.ts";
 import { dailyOverview, history, runDetail } from "./history.ts";
@@ -12,35 +10,26 @@ import * as runs from "./service.ts";
 export const runRoutes = new Hono<Env>()
   .post("/", signedIn, body(z.object({ daily: z.boolean() })), async (c) => {
     rateLimit(`enter:${c.var.viewer.id}`, 60, 60_000);
-    return c.json(await runs.enter(c.var.viewer.id, c.req.valid("json").daily));
+    return c.json(await runs.enter(c.var.viewer, c.req.valid("json").daily));
   })
   .post(
     "/:id/answers",
     signedIn,
     idParam,
-    body(z.object({ no: z.number().int().min(1), answer: Answer })),
+    body(
+      z.object({
+        no: z.number().int().min(1),
+        answer: Answer,
+        // How long the question was in front of them, in milliseconds.
+        ms: z.number().int().min(0).optional(),
+      }),
+    ),
     async (c) => {
-      const { id } = c.var.viewer;
-      rateLimit(`answer:${id}`, 120, 60_000);
-      const { no, answer } = c.req.valid("json");
-      return c.json(await runs.answer(id, c.req.valid("param").id, no, answer));
-    },
-  )
-  .post(
-    "/:id/comment",
-    signedIn,
-    idParam,
-    body(z.object({ no: z.number().int().min(1) })),
-    async (c) => {
-      const { id } = c.var.viewer;
-      rateLimit(`comment:${id}`, 20, 60_000);
-      const written = await runs
-        .comment(id, c.req.valid("param").id, c.req.valid("json").no)
-        .catch((error: unknown) => {
-          if (!(error instanceof LlmError)) throw error;
-          throw new AppError(503, "commenter_away", "点评没有写出来", { cause: error });
-        });
-      return c.json(written);
+      const { viewer } = c.var;
+      // Nobody reads and answers faster than this for long.
+      rateLimit(`answer:${viewer.id}`, 45, 60_000);
+      const { no, answer, ms } = c.req.valid("json");
+      return c.json(await runs.answer(viewer, c.req.valid("param").id, no, answer, ms));
     },
   )
   .get(
@@ -59,7 +48,7 @@ export const dailyRoutes = new Hono<Env>().get("/", async (c) =>
 
 export const questionRoutes = new Hono<Env>().put(
   "/:id/feedback",
-  signedIn,
+  withAccount,
   idParam,
   body(
     z
@@ -78,7 +67,9 @@ export const questionRoutes = new Hono<Env>().put(
       ),
   ),
   async (c) => {
-    await giveFeedback(c.var.viewer.id, c.req.valid("param").id, c.req.valid("json"));
+    const { id } = c.var.viewer;
+    rateLimit(`feedback:${id}`, 30, 24 * 60 * 60_000);
+    await giveFeedback(id, c.req.valid("param").id, c.req.valid("json"));
     return c.json({ ok: true });
   },
 );

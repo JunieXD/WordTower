@@ -179,8 +179,7 @@ export function Scene({
             break;
           case "enemy_falls":
             sound("coin");
-            if (event.exp > 0)
-              pop("hero", `+${event.exp} 经验 +${event.coins} 金币`, "text-base text-[#ffd047]");
+            pop("hero", `+${event.coins} 金币`, "text-lg text-[#ffd047]");
             await move(enemyImage.current, [{ opacity: 1 }, { opacity: 0 }], time(350), "steps(4)");
             break;
           case "hurt":
@@ -195,6 +194,9 @@ export function Scene({
           case "fall":
             sound("fall");
             await wait(time(900));
+            break;
+          case "level_up":
+            sound("level");
             break;
           case "climb":
             // Waits until the player has read the answer.

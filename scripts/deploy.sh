@@ -23,7 +23,7 @@ echo "== 打包"
 stage=$(mktemp -d)
 trap '/bin/rm -rf "$stage"' EXIT
 git archive HEAD package.json pnpm-lock.yaml pnpm-workspace.yaml server shared db/migrations \
-  scripts/seed.ts scripts/lexicon.ts | tar -x -C "$stage"
+  scripts/seed.ts scripts/lexicon.ts scripts/stats.ts | tar -x -C "$stage"
 mkdir -p "$stage/build" && cp -R build/client "$stage/build/client"
 cp deploy/Dockerfile "$stage/"
 # Real files instead of pnpm's links, which don't survive the way.
