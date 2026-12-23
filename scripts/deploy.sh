@@ -44,6 +44,8 @@ ssh "$DEPLOY_HOST" sh -s -- "$DEPLOY_DIR" "$version" "$*" <<'REMOTE'
 set -eu
 cd "$1"
 version=$2
+# Not there at all when empty: ssh hands on one line.
+seed=${3:-}
 before=$(sed -n 's/^VERSION=//p' .version 2>/dev/null || true)
 compose() { docker compose --env-file .version "$@"; }
 
@@ -55,7 +57,7 @@ if [ -n "$before" ]; then
   ls -t backups/*.dump | tail -n +6 | xargs -r rm --
 fi
 
-case " $3 " in *" --seed "*)
+case " $seed " in *" --seed "*)
   docker run --rm --network 1panel-network --env-file .env -v "$PWD/data:/app/data:ro" "wordtower:$version" node scripts/seed.ts
   ;;
 esac

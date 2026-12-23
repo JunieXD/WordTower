@@ -11,6 +11,8 @@ export const meta: Route.MetaFunction = () => [{ title: `闯塔 - ${SITE}` }];
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const [{ bestFloor }] = await Promise.all([signedIn(request), choicesSaved()]);
+  // They may have gone elsewhere meanwhile, and entering starts a run.
+  request.signal.throwIfAborted();
   try {
     return { best: bestFloor, run: await ask(api.runs.$post({ json: { daily: false } })) };
   } catch (error) {
