@@ -120,17 +120,14 @@ export interface UserLibraries {
 }
 
 export interface Users {
-  attack: Generated<number>;
   attack_level: Generated<number>;
   best_floor: Generated<number>;
   coins: Generated<number>;
   created_at: Generated<Timestamp>;
-  crit: Generated<number>;
   crit_level: Generated<number>;
   exp: Generated<number>;
   hp_level: Generated<number>;
   id: Generated<number>;
-  max_hp: Generated<number>;
   password_hash: string | null;
   reach: Generated<number>;
   username: string | null;
@@ -164,8 +161,6 @@ export interface Words {
   phonetic: string;
   rank: number | null;
   text: string;
-  tried_at: Timestamp | null;
-  tries: Generated<number>;
 }
 
 export interface DB {
