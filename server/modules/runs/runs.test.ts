@@ -375,6 +375,35 @@ test("a right answer leads to rarer new words, a wrong one back to common ones",
   expect(await reach()).toBe(after);
 });
 
+test("four words at once come instead of new ones, so hardly while many wait", async () => {
+  const { id: mixed, words: some } = await addLibrary("mixed", wordsOf("mixed", 80));
+  // Too rare for a place by frequency, so the daily challenge has none of them.
+  await db.updateTable("words").set({ rank: null }).where("text", "like", "mixed%").execute();
+  const four = some.slice(60, 64);
+  const cloze = await addQuestion(
+    "cloze",
+    four.map((word) => word.id),
+    { text: four.map((word) => `[[${word.text}]]`).join(" "), zh: "" },
+  );
+  const { id } = await player([mixed]);
+  const clozes = async () => {
+    let count = 0;
+    for (let i = 0; i < 150; i++)
+      if ((await nextQuestion(db, id, false, Math.random)) === cloze) count++;
+    return count;
+  };
+  const met = some.slice(0, 60).map((word) => remembered(id, word.id));
+  await db.insertInto("user_words").values(met).execute();
+  // Of 150 about 17 with none due, about 3 with sixty.
+  expect(await clozes()).toBeGreaterThan(4);
+  await db
+    .updateTable("user_words")
+    .set({ due_at: new Date(Date.now() - 1000) })
+    .where("user_id", "=", id)
+    .execute();
+  expect(await clozes()).toBeLessThan(11);
+});
+
 test("new words come from all of someone's libraries", async () => {
   const other = await addLibrary("other", wordsOf("other", 20));
   const { id } = await player([library, other.id]);

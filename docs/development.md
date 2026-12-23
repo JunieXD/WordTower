@@ -19,7 +19,7 @@
 - 同一个答案发两次只算一次：答案带着题号，已经答过的题号原样返回上次的结果。
 - 请求和数据库里的 JSON 用 `shared/schemas.ts` 校验；页面只引用它的类型，免得把 zod 带进浏览器。
 - 出给用户看的错误用 `AppError`，带一个 `code` 和一句能直接显示的中文。
-- 数值都在 `shared/`：血量、伤害、升级价格和奖励在 `battle.ts`，等级在 `level.ts`，每人每天能玩多少在 `limits.ts`。改完运行 `node scripts/balance.ts`，它把一局多长、能爬多高、多久升一级算出来给你看。怪物的攻击比血量多长一次方：玩家变强以后爬得更高，但一局不会没完没了。
+- 数值都在 `shared/`：血量、伤害、升级价格和奖励在 `battle.ts`，等级在 `level.ts`，每人每天能玩多少在 `limits.ts`。改完运行 `node scripts/balance.ts`，它把一局多长、能爬多高、多久升一级算出来给你看。改选词和复习时运行 `node --env-file=.env scripts/simulate.ts 4000 cet4 40 90`：让一个对词频第 4000 位上下的词认识一半的假人背四级、每天 40 题、连玩 90 天，看复习会不会越积越多、最后记住多少词。怪物的攻击比血量多长一次方：玩家变强以后爬得更高，但一局不会没完没了。
 - 下一题考哪个词由 `server/modules/questions/select.ts` 决定：到期的词里最快要忘的先来；新词从这个人刚好够得着的词频附近挑，答对往生僻处走，答错往回退，第一次见的词大约七成能答对。隔多久复习由 `server/modules/memory/` 按 FSRS 算。
 - 大模型只用来批改翻译，出题是手动运行的脚本。用哪个模型写在 `server/platform/llm.ts`，全站排队一个一个地问，等不到就换一道不用批改的题。
 - 改表结构：在 `db/migrations/` 加一个 SQL 文件，`pnpm db:migrate`，再 `pnpm db:codegen` 更新类型。服务器启动时会自己执行新的迁移。每个迁移都要让上一个版本还能跑（先加后删，删放到下一次发布），部署失败换回旧版本时才站得住。
@@ -48,7 +48,7 @@ pnpm e2e      # 构建后在 Playwright 自带的 Chromium 里走主要流程，
 
 1. 从 [ECDICT](https://github.com/skywind3000/ECDICT) 下载 `ecdict.csv`，整理成词典：
    `python3 scripts/words.py data/ecdict/ecdict.csv data/words.jsonl`
-2. 出题。`scripts/fill.ts` 可以随时停下再接着跑，第二个参数写 `core` 就只做中考到考研的词，第三个参数是最多花多少 credits。它一次只问一道，所以慢：每分钟五六道。现有的四万多道是 2026-12 用更多并发做的，花了约 2000 credits。
+2. 出题。`scripts/fill.ts` 可以随时停下再接着跑，第二个参数写 `core` 就只做中考到考研的词，第三个参数是最多花多少 credits。它一次只问一道，所以慢：每分钟十来道。现有的四万多道是 2026-12 用更多并发做的，花了约 2000 credits。
    ```bash
    node --env-file=.env scripts/fill.ts pairs all 2000      # 每词一道猜词、一道翻译
    PER_TAG=140 node --env-file=.env scripts/fill.ts cloze all 1000   # 完形，每个考试大约 140 篇

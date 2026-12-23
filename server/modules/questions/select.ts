@@ -4,19 +4,19 @@ import type { Executor } from "../../platform/db.ts";
 
 // Which question comes next.
 
-// How often a new word comes although others are due. The more are, the less: someone who keeps
-// meeting new words while the old ones pile up ends up remembering few of either. In a simulation
-// of 40 questions a day over 90 days this and the order below left twice as many words really
-// remembered as one new word in four and the earliest due first.
-const newShare = (due: number) => Math.max(0.1, 0.4 * Math.exp(-due / 15));
+// How often something new comes although words are due. The more are, the less: someone who keeps
+// meeting new words while the old ones pile up ends up remembering few of either. The numbers here
+// were chosen with scripts/simulate.ts, which plays months of days; look there before changing them.
+const newShare = (due: number) => Math.max(0.06, 0.4 * Math.exp(-due / 15));
 
 // Of the words due, which first: the one most likely to be forgotten, which is the one that has
 // waited longest for the time it was to be remembered.
 const URGENCY = sql`extract(epoch FROM now() - uw.last_review_at)
   / greatest(1, extract(epoch FROM uw.due_at - uw.last_review_at))`;
 
-// Four words at once, once someone has met a few of them.
-const CLOZE_SHARE = 0.12;
+// How much of that is four words at once, once someone has met a few. It counts as something new
+// because most of the four are.
+const CLOZE_SHARE = 0.28;
 const WORDS_BEFORE_CLOZE = 15;
 
 // Using a word oneself is for those that have stayed for some days.
@@ -53,9 +53,9 @@ const LOOK_AT = 12;
 // What a word counts as that is too rare to have a place by frequency.
 const RAREST = 40_000;
 
-// The word to ask about: one that is due, a new one from any of their libraries, or when there are
-// neither the one due soonest. Never one from the last few questions.
-async function nextWord(trx: Executor, userId: number, due: number, random: () => number) {
+// The word to ask about: a new one from any of their libraries or one that is due, and when there
+// are neither the one due soonest. Never one from the last few questions.
+async function nextWord(trx: Executor, userId: number, newFirst: boolean, random: () => number) {
   const { rows: recent } = await sql<{ word_id: number }>`
     SELECT qw.word_id FROM (
       SELECT question_id FROM answers WHERE user_id = ${userId} ORDER BY answered_at DESC LIMIT 4
@@ -94,7 +94,7 @@ async function nextWord(trx: Executor, userId: number, due: number, random: () =
     LIMIT 1`;
 
   const urgent = met(sql`uw.due_at <= now()`, sql`${URGENCY} DESC`);
-  const order = random() < newShare(due) ? [fresh, urgent] : [urgent, fresh];
+  const order = newFirst ? [fresh, urgent] : [urgent, fresh];
   for (const query of [...order, met(sql`true`, sql`uw.due_at`)]) {
     const word = (await query.execute(trx)).rows[0];
     if (word) return word;
@@ -131,11 +131,12 @@ export async function nextQuestion(
         AND ${inLibraries(userId, "uw.word_id")} LIMIT 60) d) AS due`.execute(trx);
   const { met, due } = rows[0] ?? { met: 0, due: 0 };
 
-  if (met >= WORDS_BEFORE_CLOZE && random() < CLOZE_SHARE) {
+  const somethingNew = random() < newShare(due);
+  if (somethingNew && met >= WORDS_BEFORE_CLOZE && random() < CLOZE_SHARE) {
     const cloze = await first(clozeFor(userId), trx);
     if (cloze !== null) return cloze;
   }
-  const word = await nextWord(trx, userId, due, random);
+  const word = await nextWord(trx, userId, somethingNew, random);
   if (!word) return null;
   if (
     translate &&

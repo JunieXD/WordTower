@@ -39,14 +39,18 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
           </ButtonLink>
           {guest ? (
             <p className="mt-4 text-soft">
-              不注册还能玩 {me.left} 题。
+              {me.left > 0 ? `不注册还能玩 ${me.left} 题。` : "试玩的题答完了。"}
               <Link to="/profile" className="linked">
                 建个账号
               </Link>
               ，进度都留着。
             </p>
           ) : (
-            me.left <= 50 && <p className="mt-4 text-soft">今天还能答 {me.left} 题。</p>
+            me.left <= 50 && (
+              <p className="mt-4 text-soft">
+                {me.left > 0 ? `今天还能答 ${me.left} 题。` : "今天的题答完了，明天早上 6 点再来。"}
+              </p>
+            )
           )}
         </div>
       </Panel>
