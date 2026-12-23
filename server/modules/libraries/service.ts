@@ -1,0 +1,120 @@
+import { sql } from "kysely";
+import { db, type Executor } from "../../platform/db.ts";
+import { AppError } from "../../platform/errors.ts";
+
+const MOST_LIBRARIES = 50;
+
+const missing = () => new AppError(404, "not_found", "没有这个词库");
+
+// The built-in ones and one's own: nobody sees anyone else's.
+export async function listLibraries(userId: number) {
+  const { rows } = await sql<{
+    id: number;
+    tag: string | null;
+    name: string;
+    description: string;
+    words: number;
+    learned: number;
+    position: number | null;
+  }>`
+    SELECT l.id, l.tag, l.name, l.description, ul.position,
+      (SELECT count(*) FROM library_words lw WHERE lw.library_id = l.id) AS words,
+      (SELECT count(*) FROM library_words lw JOIN user_words uw USING (word_id)
+        WHERE lw.library_id = l.id AND uw.user_id = ${userId}) AS learned
+    FROM libraries l
+    LEFT JOIN user_libraries ul ON ul.library_id = l.id AND ul.user_id = ${userId}
+    WHERE l.owner_id IS NULL OR l.owner_id = ${userId}
+    ORDER BY ul.position, l.owner_id NULLS FIRST, l.id`.execute(db);
+  return rows;
+}
+
+// Learns from these from now on, new words from the first of them first.
+export async function selectLibraries(userId: number, ids: number[]) {
+  const wanted = [...new Set(ids)];
+  await db.transaction().execute(async (trx) => {
+    const visible = await trx
+      .selectFrom("libraries")
+      .select("id")
+      .where("id", "in", wanted.length > 0 ? wanted : [0])
+      .where((eb) => eb.or([eb("owner_id", "is", null), eb("owner_id", "=", userId)]))
+      .execute();
+    if (visible.length !== wanted.length) throw missing();
+    // Two of these at once would both insert after both have deleted.
+    await trx.selectFrom("users").select("id").where("id", "=", userId).forUpdate().execute();
+    await trx.deleteFrom("user_libraries").where("user_id", "=", userId).execute();
+    if (wanted.length > 0) {
+      await trx
+        .insertInto("user_libraries")
+        .values(wanted.map((library_id, position) => ({ user_id: userId, library_id, position })))
+        .execute();
+    }
+  });
+  return listLibraries(userId);
+}
+
+export async function createLibrary(userId: number, name: string) {
+  const { count } = await db
+    .selectFrom("libraries")
+    .select(({ fn }) => fn.countAll<number>().as("count"))
+    .where("owner_id", "=", userId)
+    .executeTakeFirstOrThrow();
+  if (count >= MOST_LIBRARIES) {
+    throw new AppError(409, "too_many", `最多建 ${MOST_LIBRARIES} 个词库`);
+  }
+  return db
+    .insertInto("libraries")
+    .values({ owner_id: userId, name })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+}
+
+async function assertOwned(executor: Executor, userId: number, id: number) {
+  const library = await executor
+    .selectFrom("libraries")
+    .select(["id", "name", "description"])
+    .where("id", "=", id)
+    .where("owner_id", "=", userId)
+    .executeTakeFirst();
+  if (!library) throw missing();
+  return library;
+}
+
+export async function ownLibrary(userId: number, id: number) {
+  const library = await assertOwned(db, userId, id);
+  const words = await db
+    .selectFrom("library_words as lw")
+    .innerJoin("words as w", "w.id", "lw.word_id")
+    .select(["w.id", "w.text", "w.phonetic", "w.meaning"])
+    .where("lw.library_id", "=", id)
+    .orderBy("w.text")
+    .execute();
+  return { ...library, words };
+}
+
+export async function updateLibrary(
+  userId: number,
+  id: number,
+  change: { name: string; description: string; wordIds: number[] },
+) {
+  await db.transaction().execute(async (trx) => {
+    await assertOwned(trx, userId, id);
+    await trx
+      .updateTable("libraries")
+      .set({ name: change.name, description: change.description, updated_at: sql<Date>`now()` })
+      .where("id", "=", id)
+      .execute();
+    const ids = sql`${change.wordIds}::int[]`;
+    await sql`DELETE FROM library_words WHERE library_id = ${id} AND word_id <> ALL (${ids})`.execute(
+      trx,
+    );
+    await sql`INSERT INTO library_words (library_id, word_id)
+      SELECT ${id}, w.id FROM words w WHERE w.id = ANY (${ids}) ON CONFLICT DO NOTHING`.execute(
+      trx,
+    );
+  });
+}
+
+export async function removeLibrary(userId: number, id: number) {
+  await assertOwned(db, userId, id);
+  await db.deleteFrom("libraries").where("id", "=", id).where("owner_id", "=", userId).execute();
+}

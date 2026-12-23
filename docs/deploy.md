@@ -1,0 +1,36 @@
+# 部署
+
+线上只有一个容器，页面和接口都由它提供，旁边是 PostgreSQL。前面的反向代理负责 HTTPS。
+
+## 更新
+
+```bash
+pnpm run deploy           # 发布最近一次提交
+pnpm run deploy --seed    # 同时把 data/ 里的词典和题库写进去，只补新的
+```
+
+`scripts/deploy.sh` 在本机跑完检查和构建，把成品传到服务器打成镜像，备份数据库（留最近 5 份），然后切换。新版本 60 秒内没有起来就自动换回上一个。切换时有两三秒打不开。
+
+服务器地址和目录写在本机的 `.env` 里：`DEPLOY_HOST`、`DEPLOY_DIR`。
+
+## 第一次
+
+1. 建数据库和它的用户。
+2. 在服务器上建好目录，按 [`deploy/env.example`](../deploy/env.example) 写好 `.env`，权限设成 600。
+3. 按 [`deploy/nginx.conf`](../deploy/nginx.conf) 配反向代理。`X-Real-IP` 必须由它来写，登录限流按这个地址算。
+4. `pnpm run deploy --seed`。
+
+## 出问题时
+
+```bash
+docker logs --tail 100 wordtower                  # 日志，每行一个 JSON
+docker compose --env-file .version up -d          # 在部署目录里，按 .version 的版本重新启动
+```
+
+换回上一个版本：把 `.version` 改成 `docker images wordtower` 里的另一个，再执行上面第二条。
+
+恢复备份：停掉容器，然后
+
+```bash
+docker exec -i <postgres 容器> pg_restore -U <用户> -d wordtower --clean --if-exists < backups/<文件>.dump
+```

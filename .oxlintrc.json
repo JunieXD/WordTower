@@ -1,0 +1,129 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "promise", "node"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "ignorePatterns": ["data", "build", "public", "app/fit.js", "db/types.ts"],
+  "rules": {
+    "import/extensions": ["error", "always", { "ignorePackages": true, "checkTypeImports": true }],
+    "import/no-cycle": "error",
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    "no-alert": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "react",
+            "importNames": ["useMemo", "useCallback", "memo"],
+            "message": "React Compiler memoizes automatically.",
+            "allowTypeImports": true
+          }
+        ]
+      }
+    ],
+    "react/react-in-jsx-scope": "off",
+    "typescript/ban-ts-comment": [
+      "error",
+      { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true }
+    ],
+    // TypeScript's noImplicitReturns knows which switches are exhaustive; this doesn't.
+    "typescript/consistent-return": "off",
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    // No type assertions at all, above.
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/only-throw-error": [
+      "error",
+      {
+        "allow": [
+          { "from": "lib", "name": "Response" },
+          { "from": "package", "package": "react-router", "name": "DataWithResponseInit" }
+        ]
+      }
+    ],
+    "typescript/switch-exhaustiveness-check": "error",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/no-array-sort": "off"
+  },
+  "overrides": [
+    {
+      "files": ["app/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "react",
+                "importNames": ["useMemo", "useCallback", "memo"],
+                "message": "React Compiler memoizes automatically.",
+                "allowTypeImports": true
+              },
+              { "name": "kysely", "message": "Pages call /api and don't query the database." },
+              {
+                "name": "zod",
+                "message": "The server checks; zod would be a quarter of the pages' code."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["**/server/**"],
+                "message": "Pages call /api; only app/api.ts knows the server's types.",
+                "allowTypeImports": true
+              },
+              {
+                "group": ["**/shared/schemas.ts"],
+                "message": "Only types: the schemas bring zod with them.",
+                "allowTypeImports": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["shared/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/server/**", "**/app/**"],
+                "message": "Both sides use shared/, which uses neither."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["server/platform/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "group": ["**/modules/**"], "message": "platform knows nothing of the game." }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

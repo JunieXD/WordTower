@@ -1,0 +1,111 @@
+import { SITE } from "../../shared/site.ts";
+import { api, ask, type Daily } from "../api.ts";
+import { ButtonLink, PageTitle, Panel } from "../components/ui.tsx";
+import { signedIn } from "../session.ts";
+import { Knight, px } from "../world/figure.tsx";
+import { Hall } from "../world/hall.tsx";
+import type { Route } from "./+types/ranking.ts";
+
+export const meta: Route.MetaFunction = () => [{ title: `排行 - ${SITE}` }];
+
+export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+  await signedIn(request);
+  return { daily: await ask(api.daily.$get()) };
+}
+
+type Entry = Daily["ranking"][number];
+
+// The first three on their blocks: how far from the middle, how high, and in what metal.
+const PLACES = [
+  { rank: 2, x: -46, height: 16, metal: "#c3c9e2" },
+  { rank: 1, x: 0, height: 26, metal: "#ffd047" },
+  { rank: 3, x: 46, height: 9, metal: "#d08a4e" },
+];
+
+export default function Ranking({ loaderData: { daily } }: Route.ComponentProps) {
+  const { ranking, mine, day } = daily;
+  const [, month, date] = day.split("-").map(Number);
+  return (
+    <>
+      <PageTitle icon="trophy">
+        {month} 月 {date} 日的排行
+      </PageTitle>
+      <Panel className="p-0!">
+        <Hall className="h-[calc(98*var(--px))]">
+          {PLACES.map(({ rank, x, height, metal }) => (
+            <div key={rank}>
+              <div
+                className="edged absolute border-[length:var(--px)] border-b-0 border-edge pt-[calc(4*var(--px))] text-center text-base leading-none"
+                style={{
+                  left: `calc(50% + ${px(x - 23)})`,
+                  bottom: px(17),
+                  width: px(46),
+                  height: px(height),
+                  background: `linear-gradient(${metal} 0 ${px(2)}, #5e578f 0)`,
+                }}
+              >
+                {height > 12 && rank}
+              </div>
+              {rank <= ranking.length && (
+                <Knight ground={17 + height} style={{ left: `calc(50% + ${px(x)})` }} />
+              )}
+            </div>
+          ))}
+        </Hall>
+        {mine === null && (
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b-[length:var(--u)] border-line p-5">
+            <p>{ranking.length === 0 ? "今天还没有人挑战，来拿第一。" : "你今天还没有挑战。"}</p>
+            <ButtonLink to="/combat/daily">开始挑战</ButtonLink>
+          </div>
+        )}
+        <ol>
+          {ranking.map((entry) => (
+            <Row key={entry.rank} entry={entry} />
+          ))}
+          {mine && mine.rank > ranking.length && (
+            <>
+              <li aria-hidden className="py-1 text-center text-soft">
+                ……
+              </li>
+              <Row entry={mine} />
+            </>
+          )}
+        </ol>
+      </Panel>
+      <p className="mt-5 text-soft">
+        爬得高的在前，一样高的先到在前。每天早上 6 点换题，重新排名。
+      </p>
+    </>
+  );
+}
+
+function Row({ entry }: { entry: Entry }) {
+  const time = new Date(entry.reachedAt).toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const metal = PLACES.find(({ rank }) => rank === entry.rank)?.metal;
+  return (
+    <li
+      aria-current={entry.mine || undefined}
+      className={`flex items-center gap-4 border-b-[length:var(--u)] border-line px-4 py-3 last:border-b-0 sm:px-5 ${entry.mine ? "bg-well" : ""}`}
+    >
+      <span
+        className={`grid size-8 shrink-0 place-items-center leading-none ${metal === undefined ? "text-soft" : "text-char shadow-[0_0_0_var(--u)_var(--edge)]"}`}
+        style={{ background: metal }}
+      >
+        {entry.rank}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">
+          {entry.name}
+          {entry.mine && <span className="ml-2 text-sm text-link">我</span>}
+        </span>
+        <span className="block text-sm text-soft">
+          {time} 到达{!entry.ended && "，还在爬"}
+        </span>
+      </span>
+      <span className="shrink-0 text-lg">第 {entry.floor} 层</span>
+    </li>
+  );
+}

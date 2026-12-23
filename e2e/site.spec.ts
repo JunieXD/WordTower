@@ -1,0 +1,233 @@
+import { expect, type Page, test as base } from "@playwright/test";
+import { z } from "zod";
+
+// Nothing may go wrong behind the scenes either.
+const test = base.extend<{ page: Page }>({
+  page: async ({ page }, use) => {
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("console", (message) => {
+      // The browser's own note of a request that was refused, which some tests are about.
+      if (message.type() === "error" && !message.text().startsWith("Failed to load resource"))
+        problems.push(message.text());
+    });
+    await use(page);
+    expect(problems).toEqual([]);
+  },
+});
+
+let people = 0;
+const newName = () => `e2e${Date.now() % 1e6}_${process.pid}_${++people}`.slice(0, 20);
+
+async function register(page: Page, name = newName()) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "注册" }).first().click();
+  await page.getByLabel("用户名").fill(name);
+  await page.getByLabel(/^密码/).fill("secret1");
+  await page.locator("form").getByRole("button", { name: "注册" }).click();
+  await expect(page.getByRole("heading", { name: "先选一个要背的词库" })).toBeVisible();
+  return name;
+}
+
+// What the tests need of a run.
+const Run = z.object({
+  id: z.number(),
+  questionNo: z.number(),
+  question: z.object({ type: z.string() }),
+});
+const Reply = z
+  .union([z.object({ run: Run }), Run])
+  .transform((reply) => ("run" in reply ? reply : { run: reply }));
+
+const goOn = (page: Page) => page.getByRole("button", { name: /^(继续|看结算)$/ });
+
+// Answers whatever is asked. Of the made-up words the right answer is "word是".
+async function answer(page: Page, right: boolean) {
+  const options = page.getByRole("button", { name: right ? /是$/ : /甲$/ });
+  const field = page.getByRole("textbox", { name: "你的英文译文" });
+  await expect(options.or(field)).toBeVisible();
+  if (await field.isVisible()) {
+    // The model isn't there to mark a real one.
+    await field.fill("没有");
+    await field.press("Enter");
+  } else {
+    await options.click();
+  }
+  await expect(goOn(page)).toBeVisible();
+}
+
+test("someone new plays a run without an account, to the end, and then another", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "先玩一局" }).click();
+  await page.getByRole("button", { name: "背cet4" }).click();
+  await expect(page).toHaveURL("/combat");
+  await expect(page.getByText("第 1 层")).toBeVisible();
+
+  await answer(page, true);
+  await expect(page.getByText(/答对了|没答对/)).toBeVisible();
+  await goOn(page).click();
+  // Back to the menu and in again: it goes on where it was.
+  await page.getByRole("link", { name: /回到主页/ }).click();
+  await page.getByRole("link", { name: /^继续闯塔/ }).click();
+
+  for (let i = 0; i < 40; i++) {
+    await answer(page, false);
+    const last = (await goOn(page).textContent())?.includes("看结算");
+    await goOn(page).click();
+    if (last) break;
+  }
+  await expect(page.getByText("这一局到这里")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "答错的词" })).toBeVisible();
+  await page.getByRole("button", { name: "再来一局" }).click();
+  await expect(page.getByText("这一局到这里")).toBeHidden();
+  await expect(page.getByText("100/100")).toBeVisible();
+  await answer(page, true);
+
+  await page.goto("/history");
+  await page.getByRole("link", { name: /第 1 次闯塔/ }).click();
+  await page.getByRole("button", { name: /只看答错的/ }).click();
+  await expect(page.getByRole("button", { name: "看全部的题" })).toBeVisible();
+
+  // And keeps it all with an account.
+  const name = newName();
+  await page.goto("/profile");
+  await page.getByLabel("用户名").fill(name);
+  await page.getByLabel(/^密码/).fill("secret1");
+  await page.getByRole("button", { name: "保存进度" }).click();
+  await expect(page.getByText("账号建好了")).toBeVisible();
+  await page.getByRole("button", { name: "退出登录" }).click();
+  await page.getByRole("button", { name: "退出", exact: true }).click();
+  await page.getByRole("link", { name: "登录或注册" }).click();
+  await page.getByLabel("用户名").fill(name);
+  await page.getByLabel(/^密码/).fill("wrong-one");
+  await page.locator("form").getByRole("button", { name: "登录" }).click();
+  await expect(page.getByRole("alert")).toHaveText("用户名或密码不对");
+  await page.getByLabel(/^密码/).fill("secret1");
+  await page.locator("form").getByRole("button", { name: "登录" }).click();
+  await expect(page.getByRole("link", { name: /^继续闯塔/ })).toBeVisible();
+});
+
+test("the daily challenge, and the ranking", async ({ page }) => {
+  const name = await register(page);
+  await page.goto("/ranking");
+  await page.getByRole("link", { name: "开始挑战" }).click();
+  await expect(page.getByText("每日挑战")).toBeVisible();
+  for (let i = 0; i < 12; i++) {
+    await answer(page, false);
+    const last = (await goOn(page).textContent())?.includes("看结算");
+    await goOn(page).click();
+    if (last) break;
+  }
+  await page.getByRole("button", { name: "看排行榜" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: name })).toContainText("第 1 层");
+  // Once a day.
+  await page.goto("/combat/daily");
+  await expect(page).toHaveURL("/ranking");
+});
+
+test("a library of one's own", async ({ page }) => {
+  await register(page);
+  await page.getByRole("button", { name: "新建词库" }).click();
+  await page.getByLabel("名字").fill("这周的生词");
+  await page.getByRole("button", { name: "建好去加词" }).click();
+  await page.getByRole("searchbox", { name: "找单词" }).fill("fourab");
+  await page.getByRole("button", { name: "加上 fourabab" }).click();
+  await page.getByRole("button", { name: "粘贴一整批" }).click();
+  await page
+    .getByRole("textbox", { name: "要加的单词" })
+    .fill(
+      "clozeaaaa clozeabab clozeacac clozeadad clozeaeae clozeafaf clozeagag clozeahah clozeaiai clozeajaj zzzz",
+    );
+  await page.getByRole("button", { name: "识别 11 个词" }).click();
+  await expect(page.getByText("有 1 个没认出来：zzzz")).toBeVisible();
+
+  // Leaving now would lose it.
+  await page.getByRole("link", { name: "主页" }).click();
+  await page.getByRole("button", { name: "取消" }).click();
+  await page.getByRole("button", { name: "去掉 clozeajaj" }).click();
+  await page.getByRole("button", { name: "保存，共 10 个词" }).click();
+  await expect(page).toHaveURL("/library");
+  await page.getByRole("button", { name: "背这周的生词" }).click();
+  await page.getByRole("link", { name: "去闯塔" }).click();
+  await expect(page.getByText("第 1 层")).toBeVisible();
+});
+
+test("with the keyboard alone", async ({ page }) => {
+  await register(page);
+  await page.getByRole("button", { name: "背cet6" }).click();
+  await expect(page.getByText("第 1 层")).toBeVisible();
+  const story = page.locator("p[lang=en] mark");
+  if (await story.isVisible()) {
+    await page.keyboard.press("2");
+    await expect(goOn(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(goOn(page)).toBeHidden();
+  }
+});
+
+test("pages that need an account send others to sign in, and back", async ({ page }) => {
+  await page.goto("/history");
+  await expect(page).toHaveURL("/login?next=%2Fhistory");
+  await page.goto("/nothing/here");
+  await expect(page.getByRole("heading", { name: "没有这个页面" })).toBeVisible();
+  // Where the earlier version had something.
+  await page.goto("/leaderboard");
+  await expect(page).toHaveURL("/login?next=%2Franking");
+});
+
+test("goes on from where another device got to", async ({ page }) => {
+  await register(page);
+  await page.getByRole("button", { name: "背cet4" }).click();
+  await expect(page.getByText("100/100")).toBeVisible();
+
+  // The other device, with two wrong answers.
+  const send = async (path: string, data: object) =>
+    Reply.parse(
+      await (
+        await page.request.post(path, { data, headers: { origin: "http://localhost:3100" } })
+      ).json(),
+    );
+  let { run } = await send("/api/runs", { daily: false });
+  for (let i = 0; i < 2; i++) {
+    const { type } = run.question;
+    const wrong = type === "context" ? { type, choice: "?" } : { type, text: "没有" };
+    ({ run } = await send(`/api/runs/${run.id}/answers`, { no: run.questionNo, answer: wrong }));
+  }
+
+  await page.keyboard.press("1");
+  const field = page.getByRole("textbox", { name: "你的英文译文" });
+  if (await field.isVisible()) {
+    await field.fill("没有");
+    await field.press("Enter");
+  }
+  await expect(page.getByText("这一局在别处已经往前走了")).toBeVisible();
+  await expect(page.getByText("80/100")).toBeVisible();
+  await answer(page, false);
+  await expect(page.getByText("70/100")).toBeVisible();
+});
+
+test("of quick choices the last one stays, however slow the first", async ({ page }) => {
+  await register(page);
+  await page.goto("/library");
+  let held = false;
+  await page.route("**/api/libraries/selected", async (route) => {
+    if (!held) {
+      held = true;
+      await new Promise((resolve) => {
+        setTimeout(resolve, 500);
+      });
+    }
+    await route.continue();
+  });
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/selected") && response.request().postData()?.includes(",") === true,
+  );
+  await page.getByRole("button", { name: "背cet4" }).click();
+  await page.getByRole("button", { name: "背cet6" }).click();
+  await saved;
+  await page.reload();
+  await expect(page.getByRole("button", { name: "先不背" })).toHaveCount(2);
+});

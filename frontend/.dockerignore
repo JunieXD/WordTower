@@ -1,8 +1,0 @@
-.git
-.github
-node_modules
-dist
-dev-dist
-coverage
-.env
-*.log

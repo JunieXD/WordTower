@@ -1,0 +1,59 @@
+# 开发说明
+
+## 目录
+
+| 目录 | 内容 |
+| --- | --- |
+| `app/` | 页面。`routes/` 每页一个文件，`battle/` 是战斗，`world/` 是塔里塔外的场景，`components/` 是通用部件 |
+| `server/` | 接口。`modules/` 按业务分（账号、词库、单词、记忆、题目、闯塔），`platform/` 是和业务无关的部分（数据库、模型、日志、限流、静态文件） |
+| `shared/` | 两边共用的规则和类型 |
+| `db/` | 迁移（SQL）和由数据库生成的类型 |
+| `scripts/` | 数据、素材和部署用的脚本 |
+| `test/`、`e2e/` | 测试的公共部分；浏览器测试 |
+
+谁能引用谁由 `.oxlintrc.json` 检查：页面不碰服务器代码（只用类型），`shared/` 两边都不依赖，`platform/` 不依赖业务。
+
+## 几条约定
+
+- 服务器说了算：页面只把答案发过去，对错、伤害、奖励、下一题都由 `server/modules/runs/service.ts` 决定，再把发生的事（`BattleEvent`）发回来给画面演。
+- 同一个答案发两次只算一次：答案带着题号，已经答过的题号原样返回上次的结果。
+- 请求和数据库里的 JSON 用 `shared/schemas.ts` 校验；页面只引用它的类型，免得把 zod 带进浏览器。
+- 出给用户看的错误用 `AppError`，带一个 `code` 和一句能直接显示的中文。
+- 改表结构：在 `db/migrations/` 加一个 SQL 文件，`pnpm db:migrate`，再 `pnpm db:codegen` 更新类型。服务器启动时会自己执行新的迁移。每个迁移都要让上一个版本还能跑（先加后删，删放到下一次发布），部署失败换回旧版本时才站得住。
+
+## 检查
+
+```bash
+pnpm check    # 类型、规则、格式、数据库类型、单元和接口测试
+pnpm e2e      # 构建后在真实 Chrome 里走主要流程，手机和桌面各一遍
+```
+
+测试用 `DATABASE_URL` 那个 PostgreSQL，自己建临时库，用完删掉；不访问大模型。
+
+## 像素风
+
+- 字体、图标、边框都画在 12 格或整数像素上。`app/fit.js` 在页面显示之前按屏幕密度算好字号和边框粗细，让每个像素都占整数个屏幕像素。字号只用 `text-sm`、`text-base`、`text-lg`、`text-xl`、`text-3xl`、`text-5xl`。
+- 没有圆角、渐变、模糊和加粗。中文笔画之间没有加粗的余地，强调靠大小、颜色和 `<mark>`。
+- 墙永远是夜里的；窗口（`window`）白天是浅色纸，夜里是深色，跟随系统。窗口里的颜色变量会自己换，直接用 `text-ink`、`text-soft`、`text-good` 这些就行。
+- 动画按步走（`steps()`），系统要求减少动态效果时停掉。
+- 图标加在 `app/components/icon.tsx`，直接画字符。场景在 `scripts/draw-art.ts` 里用代码画，改完运行它。角色动画由 `scripts/pack-sprites.sh` 从原素材拼成。
+- 字体由 `scripts/cut-font.py` 按用字频率切成三份，音标是我们补画的。界面上新增的字如果不在第一份里，会多下载一份，不影响显示；攒多了重新切一次。
+
+## 词典和题库
+
+都放在 `data/`，不入库。
+
+1. 从 [ECDICT](https://github.com/skywind3000/ECDICT) 下载 `ecdict.csv`，整理成词典：
+   `python3 scripts/words.py data/ecdict/ecdict.csv data/words.jsonl`
+2. 出题。`scripts/fill.ts` 可以随时停下再接着跑，第三个参数是最多花多少 credits：
+   ```bash
+   node --env-file=.env scripts/fill.ts pairs core 2600      # 中考到考研的词，每词一道猜词、一道翻译
+   node --env-file=.env scripts/fill.ts cloze core 2000      # 完形
+   node --env-file=.env scripts/fill.ts pairs all 2600       # 加上雅思、托福、GRE
+   node --env-file=.env scripts/fill.ts contexts core 2600   # 每词再来一道猜词
+   ```
+3. 写进数据库：`pnpm db:seed`。可以重复运行，只补新的。
+
+线上如果开着 `FILL_QUESTIONS`，服务器会自己给没有题的词补题，用户正在背的词优先。
+
+一道题要过的检查在 `server/modules/questions/check.ts`：故事里有目标词、长度合适、生词不超过几个、选项写法一致且互不包含；最后让 `ecnu-decision` 在不知道答案的情况下做一遍。用户报错两次的题自动不再出。

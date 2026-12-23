@@ -1,0 +1,129 @@
+import { sql } from "kysely";
+import { DatabaseError } from "pg";
+import { START } from "../../../shared/battle.ts";
+import { db } from "../../platform/db.ts";
+import { AppError } from "../../platform/errors.ts";
+import type { Viewer } from "../../platform/http.ts";
+import { checkPassword, hashPassword } from "../../platform/passwords.ts";
+import { hashToken, newToken } from "../../platform/tokens.ts";
+
+export const SESSION_DAYS = 30;
+const lasting = sql<Date>`now() + make_interval(days => ${SESSION_DAYS})`;
+
+type Account = { username: string; password: string };
+
+const stats = { max_hp: START.maxHp, attack: START.attack, crit: START.crit };
+
+function nameTaken(error: unknown): never {
+  if (error instanceof DatabaseError && error.constraint === "users_username") {
+    throw new AppError(409, "name_taken", "这个用户名已经有人用了，换一个吧", { cause: error });
+  }
+  throw error;
+}
+
+export async function register({ username, password }: Account) {
+  const password_hash = await hashPassword(password);
+  const { id } = await db
+    .insertInto("users")
+    .values({ username, password_hash, ...stats })
+    .returning("id")
+    .executeTakeFirstOrThrow()
+    .catch(nameTaken);
+  return id;
+}
+
+export async function newGuest() {
+  const { id } = await db
+    .insertInto("users")
+    .values(stats)
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return id;
+}
+
+// Turns a guest into an account, with everything they have done.
+export async function claim(userId: number, { username, password }: Account) {
+  const password_hash = await hashPassword(password);
+  const { numUpdatedRows } = await db
+    .updateTable("users")
+    .set({ username, password_hash })
+    .where("id", "=", userId)
+    .where("username", "is", null)
+    .executeTakeFirst()
+    .catch(nameTaken);
+  if (numUpdatedRows === 0n) throw new AppError(409, "not_guest", "你已经有账号了");
+}
+
+// Checked against when there is no such user, so that takes as long as a wrong password.
+const nobody = hashPassword("nobody");
+
+export async function login({ username, password }: Account) {
+  const user = await db
+    .selectFrom("users")
+    .select(["id", "password_hash"])
+    .where(sql`lower(username)`, "=", username.toLowerCase())
+    .executeTakeFirst();
+  const right = await checkPassword(password, user?.password_hash ?? (await nobody));
+  if (!user || !right) throw new AppError(401, "wrong_password", "用户名或密码不对");
+  return user.id;
+}
+
+export async function startSession(userId: number) {
+  const token = newToken();
+  await db
+    .insertInto("sessions")
+    .values({ token_hash: hashToken(token), user_id: userId, expires_at: lasting })
+    .execute();
+  return token;
+}
+
+export async function endSession(token: string) {
+  await db.deleteFrom("sessions").where("token_hash", "=", hashToken(token)).execute();
+}
+
+// Who the cookie belongs to. A session in use lasts: once a day its end moves back.
+export async function viewerOf(
+  token: string,
+): Promise<{ viewer: Viewer; renewed: boolean } | null> {
+  const token_hash = hashToken(token);
+  const session = await db
+    .selectFrom("sessions as s")
+    .innerJoin("users as u", "u.id", "s.user_id")
+    .select([
+      "u.id",
+      "u.username",
+      sql<boolean>`s.expires_at < now() + make_interval(days => ${SESSION_DAYS - 1})`.as("aging"),
+    ])
+    .where("s.token_hash", "=", token_hash)
+    .where("s.expires_at", ">", sql<Date>`now()`)
+    .executeTakeFirst();
+  if (!session) return null;
+  const { aging, ...viewer } = session;
+  if (aging) {
+    await db
+      .updateTable("sessions")
+      .set({ expires_at: lasting })
+      .where("token_hash", "=", token_hash)
+      .execute();
+  }
+  return { viewer, renewed: aging };
+}
+
+// Sessions that have ended, and with their last one the guests nobody can come back as.
+export async function clearSessions() {
+  await db
+    .deleteFrom("sessions")
+    .where("expires_at", "<", sql<Date>`now()`)
+    .execute();
+  await db
+    .deleteFrom("users as u")
+    .where("u.username", "is", null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb.selectFrom("sessions as s").select("s.user_id").whereRef("s.user_id", "=", "u.id"),
+        ),
+      ),
+    )
+    .execute();
+}

@@ -1,8 +1,8 @@
-.env
-.env.*
-!.env.example
-*.bak
 .DS_Store
-backups/
-data/
-.uv-cache/
+.env
+/node_modules/
+/build/
+/data/
+/.react-router/
+/test-results/
+/playwright-report/

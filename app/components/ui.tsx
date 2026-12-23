@@ -1,0 +1,149 @@
+import type { ComponentProps, ReactNode } from "react";
+import { Link, type LinkProps } from "react-router";
+import { Icon, type IconName } from "./icon.tsx";
+
+const LOOKS = { main: "key-main", plain: "", danger: "key-danger" };
+const SIZES = {
+  sm: "min-h-9 px-3 text-sm",
+  md: "min-h-11 px-4 text-base",
+  lg: "min-h-14 px-6 text-lg",
+};
+
+type Look = { look?: keyof typeof LOOKS; size?: keyof typeof SIZES };
+
+function keyClass({ look = "main", size = "md" }: Look, className = "") {
+  return `key inline-flex items-center justify-center gap-[0.6em] py-1.5 leading-tight select-none disabled:opacity-50 ${LOOKS[look]} ${SIZES[size]} ${className}`;
+}
+
+export function Button({
+  look,
+  size,
+  busy = false,
+  className,
+  children,
+  disabled,
+  type = "button",
+  ...props
+}: ComponentProps<"button"> & Look & { busy?: boolean }) {
+  return (
+    <button
+      {...props}
+      type={type}
+      disabled={disabled === true || busy}
+      aria-busy={busy}
+      className={keyClass({ ...(look && { look }), ...(size && { size }) }, className)}
+    >
+      {busy && <Icon name="hourglass" />}
+      {children}
+    </button>
+  );
+}
+
+export function ButtonLink({ look, size, className, ...props }: LinkProps & Look) {
+  return (
+    <Link
+      {...props}
+      className={keyClass({ ...(look && { look }), ...(size && { size }) }, className)}
+    />
+  );
+}
+
+// A window on the wall, which is what everything on the pages is in.
+export function Panel({ className = "", ...props }: ComponentProps<"section">) {
+  return <section {...props} className={`window p-5 ${className}`} />;
+}
+
+export function Meter({
+  value,
+  max,
+  className = "text-exp",
+  label,
+}: {
+  value: number;
+  max: number;
+  // The colour, as that of a text.
+  className?: string;
+  label: string;
+}) {
+  const share = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+  return (
+    <div className="slot relative h-[calc(4*var(--u))]">
+      <meter
+        aria-label={label}
+        value={value}
+        max={max}
+        className="absolute inset-0 size-full opacity-0"
+      />
+      <div className={`bar h-full ${className}`} style={{ width: `${share * 100}%` }} />
+    </div>
+  );
+}
+
+export function Field({
+  label,
+  hint,
+  className = "",
+  ...props
+}: ComponentProps<"input"> & { label: string; hint?: string }) {
+  return (
+    <label className="block">
+      <span className="mb-2 block text-soft">{label}</span>
+      <input {...props} className={`${inputClass} ${className}`} />
+      {hint !== undefined && <span className="mt-2 block text-sm text-soft">{hint}</span>}
+    </label>
+  );
+}
+
+export const inputClass =
+  "slot block min-h-12 w-full appearance-none px-3.5 py-2 text-base text-ink placeholder:text-soft/80 focus-visible:outline-offset-0";
+
+// Something that went wrong, or is good to know.
+export function Notice({ bad = false, children }: { bad?: boolean; children: ReactNode }) {
+  return (
+    <p role={bad ? "alert" : undefined} className="flex gap-[0.6em]">
+      <Icon name={bad ? "close" : "flag"} className={`mt-[0.3em] ${bad ? "text-bad" : ""}`} />
+      <span className={bad ? "text-bad" : ""}>{children}</span>
+    </p>
+  );
+}
+
+export function PageTitle({
+  icon,
+  action,
+  children,
+}: {
+  icon: IconName;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-3">
+      <h1 className="flex items-center gap-[0.5em] text-xl">
+        <Icon name={icon} />
+        {children}
+      </h1>
+      {action}
+    </div>
+  );
+}
+
+// What a number means, and the number.
+export function Stat({
+  icon,
+  name,
+  children,
+}: {
+  icon: IconName;
+  name: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <Icon name={icon} className="text-xl" />
+      <div className="flex flex-col-reverse">
+        <dt className="text-sm text-soft">{name}</dt>
+        <dd className="text-xl">{children}</dd>
+      </div>
+    </div>
+  );
+}

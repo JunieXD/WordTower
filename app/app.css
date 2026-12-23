@@ -1,0 +1,375 @@
+@import "tailwindcss" source("../app");
+
+/* Cut to what is used by scripts/cut-font.py. The first has all that is common; the browser gets
+   the others when a character isn't in the one before. */
+@font-face {
+  font-family: "Tower";
+  src: url("./assets/font/tower.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Tower 2";
+  src: url("./assets/font/tower-2.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+2E80-9FFF;
+}
+@font-face {
+  font-family: "Tower 3";
+  src: url("./assets/font/tower-3.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+2E80-9FFF;
+}
+/* Chinese quotation marks are as wide as its characters, too wide for English. */
+@font-face {
+  font-family: "Tower En";
+  src: url("./assets/font/tower-en.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+2014, U+2018-201D, U+2026;
+}
+
+@theme {
+  --font-*: initial;
+  --font-tower:
+    "Tower", "Tower 2", "Tower 3", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* The sizes are set by app/fit.js, to whole pixels of the screen. */
+  --text-*: initial;
+  --text-sm: var(--fs-sm);
+  --text-sm--line-height: 1.5;
+  --text-base: var(--fs-base);
+  --text-base--line-height: 1.625;
+  --text-lg: var(--fs-lg);
+  --text-lg--line-height: 1.75;
+  --text-xl: var(--fs-xl);
+  --text-xl--line-height: 1.25;
+  --text-3xl: var(--fs-3xl);
+  --text-3xl--line-height: 1.1;
+  --text-5xl: var(--fs-5xl);
+  --text-5xl--line-height: 1;
+  --font-weight-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --color-*: initial;
+  --color-white: #fff;
+  --color-board: #1e1a3a;
+  --color-lit: #39336a;
+  --color-edge: #0b0918;
+  --color-torch: #ffb347;
+  --color-char: #2b1803;
+  --color-hp: #59d98a;
+  --color-foe: #ff6f6f;
+  --color-exp: #a07bff;
+}
+
+/* A phone on its side, and one with its keyboard open. */
+@custom-variant short (@media (max-height: 30rem) and (min-width: 40rem));
+@custom-variant squeezed (@media (max-height: 30rem) and (max-width: 40rem));
+
+/* These differ from place to place, below: `inline` looks them up where they are used. */
+@theme inline {
+  --color-paper: var(--paper);
+  --color-well: var(--well);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-link: var(--link);
+  --color-gold: var(--gold);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-stone: var(--stone);
+}
+
+/* It is night in the tower, on every page. The windows on the wall are of light paper by day and
+   dark at night, by the device's own setting; what is in them takes its colours from here. */
+:root {
+  color-scheme: dark;
+  --edge: #0b0918;
+  --stone: #6d66a1;
+  --paper: #2a2550;
+  --paper-high: #3b3569;
+  --paper-low: #1f1b3f;
+  --well: #1a1636;
+  --well-low: #110e26;
+  --line: #433c70;
+  --ink: #f3f0ff;
+  --soft: #b3acdb;
+  --link: #bfb2ff;
+  --gold: #ffd047;
+  --good: #6fe0a0;
+  --bad: #ff8e92;
+  --face: #4a4385;
+  --shine: #7069b3;
+  --shade: #322c60;
+  --focus: #ffd047;
+  /* A hundredth of the window as it is now, with the browser's bars; Chrome before 108 has no such
+     unit. */
+  --vh: 1vh;
+  /* Until app/fit.js has run. */
+  --fs-sm: 12px;
+  --fs-base: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 28px;
+  --fs-3xl: 40px;
+  --fs-5xl: 52px;
+  --u: 3px;
+  --px: 2px;
+}
+@supports (height: 1dvh) {
+  :root {
+    --vh: 1dvh;
+  }
+}
+
+@layer base {
+  @media (prefers-color-scheme: light) {
+    .window {
+      color-scheme: light;
+      --stone: #8a82bd;
+      --paper: #efebfa;
+      --paper-high: #ffffff;
+      --paper-low: #cdc5ea;
+      --well: #ffffff;
+      --well-low: #d3cbee;
+      --line: #cfc7eb;
+      --ink: #211d3d;
+      --soft: #5e5788;
+      --link: #5130d6;
+      --gold: #955700;
+      --good: #0c6f3e;
+      --bad: #b8213a;
+      --face: #d8d0f3;
+      --shine: #f9f7ff;
+      --shade: #a89ed8;
+      --focus: #5130d6;
+    }
+  }
+  html {
+    background: #151229;
+    color: var(--ink);
+    font-family: var(--font-tower);
+    font-synthesis: none;
+    /* Smoothing is for curves. */
+    -webkit-font-smoothing: none;
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  :lang(en) {
+    font-family: "Tower En", var(--font-tower);
+  }
+  body {
+    min-height: calc(100 * var(--vh));
+    font-size: var(--fs-base);
+    line-height: 1.625;
+  }
+  /* The wall. On a layer of its own, because phones stutter with a fixed background. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: url("./assets/wall.png") 50% 0 / calc(120 * var(--px));
+    image-rendering: pixelated;
+  }
+  /* A grid's one column is as wide as the grid, not as its longest line that doesn't wrap. */
+  :where(.grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  button,
+  a {
+    touch-action: manipulation;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: var(--u) solid var(--focus);
+    outline-offset: var(--u);
+  }
+  ::selection {
+    background: var(--color-torch);
+    color: var(--color-char);
+  }
+  ::-webkit-scrollbar {
+    width: calc(4 * var(--u));
+    height: calc(4 * var(--u));
+  }
+  ::-webkit-scrollbar-thumb {
+    border: solid var(--edge);
+    border-width: 0 var(--u);
+    background: var(--stone);
+  }
+}
+
+/* A frame of stone with its corners left out, and a dark edge around that. */
+@utility frame {
+  --a: var(--u);
+  --b: calc(-1 * var(--u));
+  --c: calc(2 * var(--u));
+  --d: calc(-2 * var(--u));
+  --ring:
+    0 var(--b) var(--stone), 0 var(--a) var(--stone), var(--b) 0 var(--stone),
+    var(--a) 0 var(--stone), 0 var(--d) var(--edge), 0 var(--c) var(--edge), var(--d) 0 var(--edge),
+    var(--c) 0 var(--edge), var(--a) var(--a) var(--edge), var(--b) var(--a) var(--edge),
+    var(--a) var(--b) var(--edge), var(--b) var(--b) var(--edge);
+  box-shadow: var(--ring);
+}
+@utility window {
+  @apply frame;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow:
+    inset 0 var(--b) var(--paper-low),
+    inset 0 var(--a) var(--paper-high),
+    var(--ring);
+}
+
+/* What covers part of the wall and looks like it. */
+@utility walled {
+  background: url("./assets/wall.png") 50% 0 / calc(120 * var(--px)) fixed;
+  image-rendering: pixelated;
+}
+
+/* Something to press: lit from above, and flat while it is held down. */
+@utility key {
+  --out:
+    0 calc(-1 * var(--u)) var(--edge), 0 var(--u) var(--edge), calc(-1 * var(--u)) 0 var(--edge),
+    var(--u) 0 var(--edge);
+  background: var(--face);
+  color: var(--label, var(--ink));
+  box-shadow:
+    inset 0 calc(-1 * var(--u)) var(--shade),
+    inset 0 var(--u) var(--shine),
+    var(--out);
+  &:hover:not(:disabled) {
+    filter: brightness(1.07);
+  }
+  &:active:not(:disabled) {
+    translate: 0 var(--u);
+    box-shadow:
+      inset 0 var(--u) var(--shade),
+      var(--out);
+  }
+}
+@utility key-main {
+  --face: #ffb347;
+  --shine: #ffe2a8;
+  --shade: #c4701a;
+  --label: #2b1803;
+}
+@utility key-danger {
+  --face: #cf3a4d;
+  --shine: #ff8e92;
+  --shade: #86203a;
+  --label: #ffffff;
+}
+@utility key-right {
+  --face: #59d98a;
+  --shine: #c1f7d5;
+  --shade: #1f8a55;
+  --label: #06301a;
+}
+@utility key-wrong {
+  --face: #ff8287;
+  --shine: #ffcfd0;
+  --shade: #a92f4c;
+  --label: #3b0713;
+}
+
+/* Something sunk into the paper: a field to fill in, the course of a bar. */
+@utility slot {
+  background: var(--well);
+  box-shadow:
+    inset 0 var(--u) var(--well-low),
+    0 calc(-1 * var(--u)) var(--stone),
+    0 var(--u) var(--stone),
+    calc(-1 * var(--u)) 0 var(--stone),
+    var(--u) 0 var(--stone);
+}
+/* What fills a bar, in the colour of its text. */
+@utility bar {
+  background:
+    linear-gradient(rgb(255 255 255 / 0.5) 0 25%, transparent 25% 75%, rgb(0 0 0 / 0.28) 75%),
+    currentcolor;
+  transition: width 0.3s steps(6);
+}
+
+/* An edge around letters on a picture, one pixel of theirs wide. */
+@utility edged {
+  --e: calc(1em / 12);
+  --f: calc(-1em / 12);
+  text-shadow:
+    var(--e) 0 var(--edge),
+    var(--f) 0 var(--edge),
+    0 var(--e) var(--edge),
+    0 var(--f) var(--edge),
+    var(--e) var(--e) var(--edge),
+    var(--f) var(--e) var(--edge),
+    var(--e) var(--f) var(--edge),
+    var(--f) var(--f) var(--edge);
+}
+/* Heavier letters: each a second time, one of their pixels further. Only for English and numbers;
+   Chinese has no room between its strokes. */
+@utility heavy {
+  text-shadow: calc(1em / 12) 0 currentcolor;
+  letter-spacing: calc(1em / 12);
+}
+@utility pixelated {
+  image-rendering: pixelated;
+}
+@utility linked {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: calc(1em / 12);
+  text-underline-offset: calc(1em / 4);
+}
+
+/* Everything that moves does so in steps. */
+@keyframes rise {
+  from {
+    translate: 0 calc(8 * var(--u));
+  }
+}
+@utility rise {
+  animation: rise 0.18s steps(4) both;
+}
+/* Not there for the first moment: most things are over by then. */
+@keyframes late {
+  from,
+  to {
+    opacity: 0;
+  }
+}
+@utility late {
+  animation: late 0.25s;
+}
+@keyframes hop {
+  0%,
+  60%,
+  100% {
+    translate: 0 0;
+  }
+  30% {
+    translate: 0 calc(-3 * var(--u));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+dialog {
+  margin: auto;
+  overflow: visible;
+  /* What is behind shows through every other pixel. */
+  &::backdrop {
+    background: repeating-conic-gradient(#0b0918 0 25%, rgb(11 9 24 / 0.55) 0 50%) 0 0 /
+      calc(2 * var(--u, 3px)) calc(2 * var(--u, 3px));
+  }
+  &[open] {
+    animation: rise 0.15s steps(3);
+  }
+}

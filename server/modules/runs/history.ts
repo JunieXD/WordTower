@@ -1,0 +1,136 @@
+import { sql } from "kysely";
+import { jsonArrayFrom } from "kysely/helpers/postgres";
+import { dayOf } from "../../../shared/day.ts";
+import { Given, Question } from "../../../shared/schemas.ts";
+import { db } from "../../platform/db.ts";
+import { AppError } from "../../platform/errors.ts";
+
+const PAGE = 20;
+const RANKED = 20;
+
+type Summary = {
+  id: number;
+  day: string | null;
+  // Which climb of the tower it was.
+  nth: number;
+  floor: number;
+  hp: number;
+  exp: number;
+  coins: number;
+  answers: number;
+  correct: number;
+  startedAt: Date;
+  endedAt: Date | null;
+};
+
+const summaries = (userId: number) => sql`
+  SELECT r.id, r.day, r.floor, r.hp, r.exp, r.coins,
+    r.started_at AS "startedAt", r.ended_at AS "endedAt",
+    row_number() OVER (PARTITION BY r.day IS NULL ORDER BY r.id) AS nth,
+    (SELECT count(*) FROM answers a WHERE a.run_id = r.id) AS answers,
+    (SELECT count(*) FROM answers a WHERE a.run_id = r.id AND a.correct) AS correct
+  FROM runs r WHERE r.user_id = ${userId}`;
+
+// A challenge not finished on its day is over all the same.
+function withState(run: Summary) {
+  const { startedAt, endedAt, ...rest } = run;
+  const open = endedAt === null && (run.day === null || run.day === dayOf(new Date()));
+  return {
+    ...rest,
+    open,
+    startedAt: startedAt.toISOString(),
+    endedAt: endedAt?.toISOString() ?? null,
+  };
+}
+
+export async function history(userId: number, before: number | undefined) {
+  const { rows } = await sql<Summary>`
+    SELECT * FROM (${summaries(userId)}) s
+    WHERE answers > 0 ${before === undefined ? sql`` : sql`AND id < ${before}`}
+    ORDER BY id DESC LIMIT ${PAGE + 1}`.execute(db);
+  return { runs: rows.slice(0, PAGE).map(withState), more: rows.length > PAGE };
+}
+
+export async function runDetail(userId: number, runId: number) {
+  const [{ rows }, answers] = await Promise.all([
+    sql<Summary>`SELECT * FROM (${summaries(userId)}) s WHERE id = ${runId}`.execute(db),
+    db
+      .selectFrom("answers as a")
+      .innerJoin("questions as q", "q.id", "a.question_id")
+      .leftJoin("question_feedback as f", (join) =>
+        join.onRef("f.question_id", "=", "a.question_id").on("f.user_id", "=", userId),
+      )
+      .select((eb) => [
+        "a.no",
+        "a.floor",
+        "a.correct",
+        "a.given",
+        "a.answered_at",
+        "q.id",
+        "q.type",
+        "q.content",
+        "f.rating",
+        jsonArrayFrom(
+          eb
+            .selectFrom("question_words as qw")
+            .innerJoin("words as w", "w.id", "qw.word_id")
+            .select(["w.text", "w.meaning"])
+            .whereRef("qw.question_id", "=", "q.id")
+            .orderBy("w.id"),
+        ).as("words"),
+      ])
+      .where("a.run_id", "=", runId)
+      .where("a.user_id", "=", userId)
+      .orderBy("a.no")
+      .execute(),
+  ]);
+  const [run] = rows;
+  if (!run) throw new AppError(404, "not_found", "没有这条记录");
+  return {
+    run: withState(run),
+    answers: answers.map(({ answered_at, given, content, type, ...row }) => ({
+      ...row,
+      ...Question.parse({ type, content }),
+      given: Given.parse(given),
+      answeredAt: answered_at.toISOString(),
+    })),
+  };
+}
+
+// Today's challenge: how it stands for the one asking, and the ranking.
+export async function dailyOverview(userId: number | null) {
+  const now = new Date();
+  const day = dayOf(now);
+  const ranked = db
+    .selectFrom("runs as r")
+    .innerJoin("users as u", "u.id", "r.user_id")
+    .select([
+      "r.id",
+      "r.user_id",
+      "u.username",
+      "r.floor",
+      "r.ended_at",
+      "r.reached_at",
+      sql<number>`row_number() OVER (ORDER BY r.floor DESC, r.reached_at, r.id)`.as("rank"),
+    ])
+    .where("r.day", "=", day);
+  const rows = await db
+    .selectFrom(ranked.as("s"))
+    .selectAll()
+    .where((eb) => eb.or([eb("rank", "<=", RANKED), eb("user_id", "=", userId ?? 0)]))
+    .orderBy("rank")
+    .execute();
+  const entries = rows.map((row) => ({
+    rank: row.rank,
+    name: row.username ?? `游客 ${row.user_id}`,
+    floor: row.floor,
+    ended: row.ended_at !== null,
+    reachedAt: row.reached_at.toISOString(),
+    mine: row.user_id === userId,
+  }));
+  return {
+    day,
+    ranking: entries.filter((entry) => entry.rank <= RANKED),
+    mine: entries.find((entry) => entry.mine) ?? null,
+  };
+}
