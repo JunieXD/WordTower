@@ -45,12 +45,11 @@ pnpm e2e      # 构建后在真实 Chrome 里走主要流程，手机和桌面�
 
 1. 从 [ECDICT](https://github.com/skywind3000/ECDICT) 下载 `ecdict.csv`，整理成词典：
    `python3 scripts/words.py data/ecdict/ecdict.csv data/words.jsonl`
-2. 出题。`scripts/fill.ts` 可以随时停下再接着跑，第三个参数是最多花多少 credits：
+2. 出题。`scripts/fill.ts` 可以随时停下再接着跑，第二个参数写 `core` 就只做中考到考研的词，第三个参数是最多花多少 credits（2026-12 把 1.4 万个考试词全部做完约花 2000，五六个小时）：
    ```bash
-   node --env-file=.env scripts/fill.ts pairs core 2600      # 中考到考研的词，每词一道猜词、一道翻译
-   node --env-file=.env scripts/fill.ts cloze core 2000      # 完形
-   node --env-file=.env scripts/fill.ts pairs all 2600       # 加上雅思、托福、GRE
-   node --env-file=.env scripts/fill.ts contexts core 2600   # 每词再来一道猜词
+   node --env-file=.env scripts/fill.ts pairs all 2000      # 每词一道猜词、一道翻译
+   PER_TAG=140 node --env-file=.env scripts/fill.ts cloze all 1000   # 完形，每个考试大约 140 篇
+   node --env-file=.env scripts/fill.ts contexts all 2000   # 每词再来一道猜词，场景不同
    ```
 3. 写进数据库：`pnpm db:seed`。可以重复运行，只补新的。
 
