@@ -37,6 +37,63 @@ test.each(["a", "two words", "x".repeat(21), "<b>", "", "Admin1", "管理员", "
   },
 );
 
+test("a new password signs out everywhere else", async () => {
+  const [here, there] = [visitor(), visitor()];
+  await ok(here.auth.register.$post(account("changer")));
+  await ok(there.auth.login.$post(account("changer")));
+  const change = (now: string, next: string) => here.me.password.$put({ json: { now, next } });
+  expect(await refusal(change("wrong-one", "secret2"))).toBe("403 wrong_password");
+  expect(await refusal(change("secret1", "short"))).toBe("400 invalid_request");
+  expect(await ok(there.me.$get())).toMatchObject({ username: "changer" });
+  await ok(change("secret1", "secret2"));
+  expect(await ok(here.me.$get())).toMatchObject({ username: "changer" });
+  expect(await ok(there.me.$get())).toBeNull();
+  expect(await refusal(there.auth.login.$post(account("changer")))).toBe("401 wrong_password");
+  await ok(there.auth.login.$post(account("changer", "secret2")));
+
+  const guest = visitor();
+  await ok(guest.auth.guest.$post());
+  expect(await refusal(guest.me.password.$put({ json: { now: "", next: "secret2" } }))).toBe(
+    "403 account_needed",
+  );
+});
+
+test("nobody gets in with a password that was changed while it was being checked", async () => {
+  const [here, there] = [visitor(), visitor()];
+  await ok(here.auth.register.$post(account("racer")));
+  // The login still reads the old one and finds it right, but has to wait for the change.
+  const [changing, changed] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const change = db.transaction().execute(async (trx) => {
+    await trx
+      .updateTable("users")
+      .set({ password_hash: "changed" })
+      .where("username", "=", "racer")
+      .execute();
+    changing.resolve();
+    await changed.promise;
+  });
+  await changing.promise;
+  const late = refusal(there.auth.login.$post(account("racer")));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 400);
+  });
+  changed.resolve();
+  await change;
+  expect(await late).toBe("401 wrong_password");
+  expect(await ok(there.me.$get())).toBeNull();
+});
+
+test("of two new passwords at once one is refused", async () => {
+  const [here, there] = [visitor(), visitor()];
+  await ok(here.auth.register.$post(account("double")));
+  await ok(there.auth.login.$post(account("double")));
+  const all = await Promise.allSettled([
+    ok(here.me.password.$put({ json: { now: "secret1", next: "secret2" } })),
+    ok(there.me.password.$put({ json: { now: "secret1", next: "secret3" } })),
+  ]);
+  expect(all.filter((one) => one.status === "fulfilled")).toHaveLength(1);
+});
+
 test("a guest keeps everything on getting an account", async () => {
   const api = visitor();
   const { id } = await ok(api.auth.guest.$post());

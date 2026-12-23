@@ -3,6 +3,7 @@ import { pieces, unmarked } from "../../shared/question.ts";
 import type { AnswerResult, AskedQuestion } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
 import { Icon } from "../components/icon.tsx";
+import { Say } from "../components/say.tsx";
 import { Button, inputClass, Panel } from "../components/ui.tsx";
 
 type Props<T extends AskedQuestion["type"]> = {
@@ -107,16 +108,15 @@ export function Story({ text }: { text: string }) {
 
 function Word({ text, phonetic }: { text: string; phonetic: string }) {
   return (
-    <span className="whitespace-nowrap">
-      <span lang="en" className="text-lg text-gold">
+    <>
+      <span lang="en" className="mr-1 text-lg text-gold">
         {text}
+      </span>{" "}
+      <span className="whitespace-nowrap">
+        {phonetic !== "" && <span className="text-soft">/{phonetic}/</span>}
+        <Say word={text} />
       </span>
-      {phonetic !== "" && (
-        <span lang="en" className="ml-2 text-soft">
-          /{phonetic}/
-        </span>
-      )}
-    </span>
+    </>
   );
 }
 
@@ -124,7 +124,7 @@ function Word({ text, phonetic }: { text: string; phonetic: string }) {
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[event.key];
   if (step === undefined) return;
-  const options = [...event.currentTarget.querySelectorAll("button")];
+  const options = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-key]")];
   const at = options.findIndex((option) => option === document.activeElement);
   const next = options[at < 0 ? 0 : at + step];
   if (!next) return;
@@ -162,7 +162,7 @@ function Context({ question, busy, result, sheet, onAnswer }: Props<"context">) 
         prompt={
           <>
             <Word text={question.word} phonetic={question.phonetic} />
-            <span className="ml-2">在这里是什么意思？</span>
+            <span className="whitespace-nowrap">这里指什么？</span>
           </>
         }
       >

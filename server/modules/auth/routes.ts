@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { env } from "../../platform/env.ts";
-import { body, clientIp, type Env, signedIn } from "../../platform/http.ts";
+import { body, clientIp, type Env, signedIn, withAccount } from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
 import { profileOf, upgrade } from "./profile.ts";
 import * as auth from "./service.ts";
@@ -33,6 +33,7 @@ export const whoAsks = createMiddleware<Env>(async (c, next) => {
   await next();
 });
 
+const Password = z.string().min(6, "密码至少 6 位").max(100, "密码太长了");
 const Account = z.object({
   username: z
     .string()
@@ -45,7 +46,7 @@ const Account = z.object({
     .refine((name) => !/^(?:admin|root|system|wordtower|官方|管理员|客服|系统|游客)/i.test(name), {
       error: "这个名字不能用，换一个吧",
     }),
-  password: z.string().min(6, "密码至少 6 位").max(100, "密码太长了"),
+  password: Password,
 });
 // Whatever was typed: a name that can't exist is simply wrong.
 const Credentials = z.object({
@@ -64,8 +65,8 @@ export const authRoutes = new Hono<Env>()
     const account = c.req.valid("json");
     rateLimit(`login:${clientIp(c)}`, 100, 10 * MINUTE);
     rateLimit(`login:${account.username.toLowerCase()}`, 10, 10 * MINUTE);
-    const viewer = await auth.login(account);
-    remember(c, await auth.startSession(viewer.id));
+    const { viewer, token } = await auth.login(account);
+    remember(c, token);
     return c.json(await profileOf(viewer));
   })
   .post("/guest", async (c) => {
@@ -86,6 +87,17 @@ export const authRoutes = new Hono<Env>()
   });
 
 export const meRoutes = new Hono<Env>()
+  .put(
+    "/password",
+    withAccount,
+    body(z.object({ now: z.string().max(100), next: Password })),
+    async (c) => {
+      const { id } = c.var.viewer;
+      rateLimit(`password:${id}`, 10, 10 * MINUTE);
+      await auth.changePassword(id, c.req.valid("json"), getCookie(c, COOKIE) ?? "");
+      return c.json({ ok: true });
+    },
+  )
   .get("/", async (c) => {
     const { asker } = c.var;
     return c.json(asker ? await profileOf(asker) : null);

@@ -106,6 +106,11 @@ test("someone new plays a run without an account, to the end, and then another",
   await page.getByLabel(/^密码/).fill("secret1");
   await page.getByRole("button", { name: "保存进度" }).click();
   await expect(page.getByText("账号建好了")).toBeVisible();
+  await page.getByRole("button", { name: "改密码" }).click();
+  await page.getByLabel("现在的密码").fill("secret1");
+  await page.getByLabel(/^新密码/).fill("secret2");
+  await page.getByRole("dialog").getByRole("button", { name: "改密码" }).click();
+  await expect(page.getByText("密码改好了")).toBeVisible();
   await page.getByRole("button", { name: "退出登录" }).click();
   await page.getByRole("button", { name: "退出", exact: true }).click();
   await page.getByRole("link", { name: "登录或注册" }).click();
@@ -113,7 +118,7 @@ test("someone new plays a run without an account, to the end, and then another",
   await page.getByLabel(/^密码/).fill("wrong-one");
   await page.locator("form").getByRole("button", { name: "登录" }).click();
   await expect(page.getByRole("alert")).toHaveText("用户名或密码不对");
-  await page.getByLabel(/^密码/).fill("secret1");
+  await page.getByLabel(/^密码/).fill("secret2");
   await page.locator("form").getByRole("button", { name: "登录" }).click();
   await expect(page.getByRole("link", { name: /^继续闯塔/ })).toBeVisible();
 });
@@ -174,6 +179,23 @@ test("with the keyboard alone", async ({ page }) => {
     await page.keyboard.press("Enter");
     await expect(goOn(page)).toBeHidden();
   }
+});
+
+test("reads the word out", async ({ page }) => {
+  await page.addInitScript(() => {
+    SpeechSynthesis.prototype.speak = ({ text }) => {
+      document.title = `“${text}”`;
+    };
+  });
+  await register(page);
+  await page.getByRole("button", { name: /个：cet4$/ }).click();
+  const say = page.getByRole("button", { name: /^读一遍 four/ });
+  await say.click();
+  await expect(page).toHaveTitle(/^“four/);
+  // Which has nothing to do with the answer, nor with going on after it.
+  await answer(page, true);
+  await say.press("Enter");
+  await expect(goOn(page)).toBeVisible();
 });
 
 test("pages that need an account send others to sign in, and back", async ({ page }) => {

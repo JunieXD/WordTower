@@ -20,22 +20,48 @@ export function readWords(file = "data/words.jsonl") {
     .map((line) => Row.parse(JSON.parse(line)));
 }
 
-// ECDICT writes sounds with whatever its keyboard had, and several ways of saying a word one after
-// the other. The first of them, in the usual signs; nothing when it can't be made out.
+const VOWEL = "aeiouæɑɒɔəɜɪʊʌ";
+const ONSET = `(?:^|[ˈˌ])[^${VOWEL}]*`;
+// `iə` and `uə` are one sound in a stressed syllable, or in a word that has no other.
+const GLIDE = new RegExp(`${ONSET}[iu]ə(?!ʊ)|sfiə$`, "g");
+
+// ECDICT writes sounds with whatever its keyboard had, in several systems, and more than one way of
+// saying a word after the other. The first way, in the signs of today's schoolbooks; nothing when
+// it can't be made out.
 export function phonetic(raw: string) {
+  const ways = raw.includes("'")
+    ? /;|\(\?|[,.]\s|,(?=')|[,.](?=-|[^,.]*-(?:[,.]|$))/
+    : /[;,.]|\(\?/;
   const [first = ""] = raw
-    .replace(/\\+:/g, "ɜ:")
-    .split(raw.includes("'") ? /;|\(\?|[,.]\s|,(?=')/ : /[;,.]|\(\?/)
-    .map((part) => part.trim())
+    .replace(/\\+:/g, "ə:")
+    .split(ways)
+    .map((part) => part.replace(/ [^ ]*-$/, "").replaceAll(" ", ""))
     .filter((part) => part !== "");
   const sound = first
-    .replace(/[ә]/g, "ə")
-    .replace(/[єε]/g, "e")
+    .replace(/[әɚɝ]/g, "ə")
+    .replace(/[єεɛ]/g, "e")
     .replace(/[\^g]/g, "ɡ")
-    .replaceAll("'", "ˈ")
+    .replace(/'+/g, "ˈ")
     .replace(/[,.]/g, "ˌ")
-    .replaceAll(":", "ː");
-  return /^[a-zæɑɒɔəɚɛɜɝɡɪŋʃʊʌʒðθːˈˌ()\- ]+$/.test(sound) ? sound : "";
+    .replaceAll(":", "ː")
+    .replaceAll("əː", "ɜː")
+    .replaceAll("aː", "ɑː")
+    .replace(/ɒː|ɔə/g, "ɔː")
+    .replace(/[ɒɔ]i/g, "ɔɪ")
+    .replace(/ɔ(?![ːɪ])/g, "ɒ")
+    .replace(/([ea])i/g, "$1ɪ")
+    .replaceAll("au", "aʊ")
+    .replace(/[əo]u/g, "əʊ")
+    .replace(new RegExp(`(${ONSET})uəl`, "g"), "$1uːəl")
+    .replace(GLIDE, (all) => all.replace("iə", "ɪə").replace("uə", "ʊə"))
+    // Before another vowel and at the end they stay as they are.
+    .replace(new RegExp(`([iu])(?!ː|[ˈˌ]?[${VOWEL}]|[ˈˌ)]*$)`, "g"), (it) =>
+      it === "i" ? "ɪ" : "ʊ",
+    );
+  return /^[abdefhijklmnprstuvwzæɑɒɔəɜɡɪŋʃʊʌʒðθːˈˌ()][a-zæɑɒɔəɜɡɪŋʃʊʌʒðθːˈˌ()-]*$/.test(sound) &&
+    !sound.endsWith("-")
+    ? sound
+    : "";
 }
 
 export const isEasy = (row: Pick<WordRow, "tags">) =>

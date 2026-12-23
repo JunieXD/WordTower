@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import { DatabaseError } from "pg";
-import { db } from "../../platform/db.ts";
+import { db, type Executor } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
 import { checkPassword, hashPassword } from "../../platform/passwords.ts";
@@ -53,29 +53,73 @@ export async function claim(userId: number, { username, password }: Account): Pr
 // Checked against when there is no such user, so that takes as long as a wrong password.
 const nobody = hashPassword("nobody");
 
-export async function login({ username, password }: Account): Promise<Viewer> {
+export async function login({ username, password }: Account) {
   const user = await db
     .selectFrom("users")
-    .select(["id", "username", "password_hash"])
+    .select(["id", "password_hash"])
     .where(sql`lower(username)`, "=", username.toLowerCase())
     .executeTakeFirst();
   const right = await checkPassword(password, user?.password_hash ?? (await nobody));
-  if (!user || !right) throw new AppError(401, "wrong_password", "用户名或密码不对");
-  return { id: user.id, username: user.username };
+  const refused = new AppError(401, "wrong_password", "用户名或密码不对");
+  if (!user || !right) throw refused;
+  return db.transaction().execute(async (trx) => {
+    // It may have been changed while it was being checked. A change that comes now waits for this
+    // session, and ends it.
+    const viewer = await trx
+      .selectFrom("users")
+      .select(["id", "username"])
+      .where("id", "=", user.id)
+      .where("password_hash", "=", user.password_hash)
+      .forShare()
+      .executeTakeFirst();
+    if (!viewer) throw refused;
+    return { viewer, token: await startSession(viewer.id, trx) };
+  });
+}
+
+// Whoever changes it may think that someone else knows it: it signs out everywhere but here.
+export async function changePassword(
+  userId: number,
+  { now, next }: { now: string; next: string },
+  token: string,
+) {
+  const { password_hash } = await db
+    .selectFrom("users")
+    .select("password_hash")
+    .where("id", "=", userId)
+    .executeTakeFirstOrThrow();
+  const refused = new AppError(403, "wrong_password", "现在的密码不对");
+  if (password_hash === null || !(await checkPassword(now, password_hash))) throw refused;
+  const changed = await hashPassword(next);
+  await db.transaction().execute(async (trx) => {
+    const { numUpdatedRows } = await trx
+      .updateTable("users")
+      .set({ password_hash: changed })
+      .where("id", "=", userId)
+      .where("password_hash", "=", password_hash)
+      .executeTakeFirst();
+    // Changed from somewhere else in the meantime.
+    if (numUpdatedRows === 0n) throw refused;
+    await trx
+      .deleteFrom("sessions")
+      .where("user_id", "=", userId)
+      .where("token_hash", "!=", hashToken(token))
+      .execute();
+  });
 }
 
 // On so many devices at once; signing in on one more signs out of the one it was longest ago on.
 const MOST_SESSIONS = 10;
 
-export async function startSession(userId: number) {
+export async function startSession(userId: number, executor: Executor = db) {
   const token = newToken();
-  await db
+  await executor
     .insertInto("sessions")
     .values({ token_hash: hashToken(token), user_id: userId, expires_at: lasting })
     .execute();
   await sql`DELETE FROM sessions WHERE token_hash IN (
     SELECT token_hash FROM sessions WHERE user_id = ${userId}
-    ORDER BY expires_at DESC OFFSET ${MOST_SESSIONS})`.execute(db);
+    ORDER BY expires_at DESC OFFSET ${MOST_SESSIONS})`.execute(executor);
   return token;
 }
 

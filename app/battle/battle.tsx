@@ -7,6 +7,7 @@ import type { Answer } from "../../shared/schemas.ts";
 import { api, ApiError, ask, messageOf, type RunDetail } from "../api.ts";
 import { AccountForm } from "../components/account-form.tsx";
 import { Icon } from "../components/icon.tsx";
+import { Say } from "../components/say.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button, ButtonLink, Panel } from "../components/ui.tsx";
 import { setMe } from "../session.ts";
@@ -103,7 +104,7 @@ export function Battle({ entered, best }: { entered: RunView; best: number }) {
         document
           .querySelector<HTMLButtonElement>(`button[data-key="${event.key}"]:not(:disabled)`)
           ?.click();
-      } else if (event.key === "Enter" && next.current && next.current !== target) {
+      } else if (event.key === "Enter" && next.current && !(target instanceof HTMLButtonElement)) {
         event.preventDefault();
         next.current.click();
       }
@@ -323,8 +324,9 @@ function Ending({ run, best }: { run: RunView; best: number }) {
                 key={word}
                 className="flex items-baseline gap-3 border-t-[length:var(--u)] border-line py-2"
               >
-                <dt lang="en" className="shrink-0 text-lg">
-                  {word}
+                <dt className="shrink-0 text-lg">
+                  <span lang="en">{word}</span>
+                  <Say word={word} />
                 </dt>
                 <dd className="min-w-0 truncate text-soft">{meaning}</dd>
               </div>
