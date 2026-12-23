@@ -33,9 +33,9 @@ export default function Login({ loaderData: { next } }: Route.ComponentProps) {
 
   return (
     <main className="mx-auto grid min-h-[calc(100*var(--vh))] max-w-md content-center gap-8 p-5">
-      <Link to="/" className="edged justify-self-center text-3xl text-torch">
-        {SITE}
-      </Link>
+      <h1 className="edged justify-self-center text-3xl text-torch">
+        <Link to="/">{SITE}</Link>
+      </h1>
       <Panel className="p-0!">
         <div className="grid grid-cols-2">
           {[

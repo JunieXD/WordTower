@@ -105,6 +105,7 @@ export default function Libraries({ loaderData }: Route.ComponentProps) {
                   <Button
                     look="plain"
                     size="sm"
+                    aria-label={`先不背：${library.name}`}
                     onClick={() => void choose(ids.filter((id) => id !== library.id))}
                   >
                     先不背
@@ -136,7 +137,7 @@ export default function Libraries({ loaderData }: Route.ComponentProps) {
                   <Button
                     size="sm"
                     look={first ? "main" : "plain"}
-                    aria-label={`背${library.name}`}
+                    aria-label={`${first ? "选这个" : "也背这个"}：${library.name}`}
                     onClick={() => void choose([...ids, library.id])}
                   >
                     {first ? "选这个" : "也背这个"}

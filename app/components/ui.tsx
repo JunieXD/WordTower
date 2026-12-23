@@ -127,7 +127,7 @@ export function PageTitle({
   );
 }
 
-// What a number means, and the number.
+// A number and what it means, one of those in a <dl>.
 export function Stat({
   icon,
   name,
@@ -138,12 +138,12 @@ export function Stat({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3">
-      <Icon name={icon} className="text-xl" />
-      <div className="flex flex-col-reverse">
-        <dt className="text-sm text-soft">{name}</dt>
-        <dd className="text-xl">{children}</dd>
-      </div>
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3">
+      <dt className="col-start-2 row-start-2 text-sm text-soft">{name}</dt>
+      <dd className="contents">
+        <Icon name={icon} className="row-span-2 row-start-1 text-xl" />
+        <span className="col-start-2 row-start-1 text-xl">{children}</span>
+      </dd>
     </div>
   );
 }

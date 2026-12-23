@@ -260,9 +260,9 @@ export function Scene({
       </div>
       <div className="absolute inset-x-0 top-0 mx-auto grid max-w-4xl grid-cols-[1fr_auto_1fr] items-start gap-3 p-3 sm:gap-6 sm:p-4">
         <Health icon="heart" name="你" value={shown.hp} max={shown.maxHp} className="text-hp" />
-        <div className="edged pt-0.5 text-center text-lg leading-none">
+        <h1 className="edged pt-0.5 text-center text-lg leading-none">
           第 {shown.floor} 层{daily && <span className="mt-1.5 block text-sm">每日挑战</span>}
-        </div>
+        </h1>
         <Health
           icon="skull"
           name="怪物"

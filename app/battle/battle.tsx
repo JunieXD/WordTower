@@ -120,7 +120,7 @@ export function Battle({ entered, best }: { entered: RunView; best: number }) {
 
   const { question } = run;
   return (
-    <div className="flex h-[calc(100*var(--vh))] flex-col">
+    <main className="flex h-[calc(100*var(--vh))] flex-col">
       <div className="relative z-10 shrink-0 shadow-[0_var(--u)_var(--stone),0_calc(2*var(--u))_var(--edge)]">
         <Scene
           ref={scene}
@@ -164,7 +164,7 @@ export function Battle({ entered, best }: { entered: RunView; best: number }) {
           }
         />
       )}
-    </div>
+    </main>
   );
 }
 

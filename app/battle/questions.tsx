@@ -48,6 +48,8 @@ function Stage({
     <>
       <div
         ref={scroller}
+        // Nothing in it takes the keyboard any more, which then scrolls it.
+        {...(answered && { tabIndex: 0 })}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:flex-initial"
       >
         <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-4 pt-4 sm:px-6 sm:pt-6">

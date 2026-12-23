@@ -61,7 +61,7 @@ test("someone new plays a run without an account, to the end, and then another",
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "先玩一局" }).click();
-  await page.getByRole("button", { name: "背cet4" }).click();
+  await page.getByRole("button", { name: /个：cet4$/ }).click();
   await expect(page).toHaveURL("/combat");
   await expect(page.getByText("第 1 层")).toBeVisible();
 
@@ -149,14 +149,14 @@ test("a library of one's own", async ({ page }) => {
   await page.getByRole("button", { name: "去掉 clozeajaj" }).click();
   await page.getByRole("button", { name: "保存，共 10 个词" }).click();
   await expect(page).toHaveURL("/library");
-  await page.getByRole("button", { name: "背这周的生词" }).click();
+  await page.getByRole("button", { name: /个：这周的生词$/ }).click();
   await page.getByRole("link", { name: "去闯塔" }).click();
   await expect(page.getByText("第 1 层")).toBeVisible();
 });
 
 test("with the keyboard alone", async ({ page }) => {
   await register(page);
-  await page.getByRole("button", { name: "背cet6" }).click();
+  await page.getByRole("button", { name: /个：cet6$/ }).click();
   await expect(page.getByText("第 1 层")).toBeVisible();
   const story = page.locator("p[lang=en] mark");
   if (await story.isVisible()) {
@@ -179,7 +179,7 @@ test("pages that need an account send others to sign in, and back", async ({ pag
 
 test("goes on from where another device got to", async ({ page }) => {
   await register(page);
-  await page.getByRole("button", { name: "背cet4" }).click();
+  await page.getByRole("button", { name: /个：cet4$/ }).click();
   await expect(page.getByText("100/100")).toBeVisible();
 
   // The other device, with two wrong answers.
@@ -225,9 +225,9 @@ test("of quick choices the last one stays, however slow the first", async ({ pag
     (response) =>
       response.url().endsWith("/selected") && response.request().postData()?.includes(",") === true,
   );
-  await page.getByRole("button", { name: "背cet4" }).click();
-  await page.getByRole("button", { name: "背cet6" }).click();
+  await page.getByRole("button", { name: /个：cet4$/ }).click();
+  await page.getByRole("button", { name: /个：cet6$/ }).click();
   await saved;
   await page.reload();
-  await expect(page.getByRole("button", { name: "先不背" })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^先不背/ })).toHaveCount(2);
 });
