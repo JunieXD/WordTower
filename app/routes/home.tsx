@@ -61,7 +61,7 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
 
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <h2 className="flex items-center gap-[0.5em] text-lg">
+          <h2 className="iconed text-lg">
             <Icon name="sun" />
             每日挑战
           </h2>
@@ -70,10 +70,10 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
         <p className="mt-2 mb-4 text-soft">
           {guest && "注册后就能参加。"}
           {mine
-            ? `${mine.ended ? "今天爬到" : "正在"}第 ${mine.floor} 层，排第 ${mine.rank} 名`
+            ? `${mine.ended ? "今天爬到" : "正在"}第 ${mine.floor} 层，排第 ${mine.rank} 名。`
             : ranking.length > 0
-              ? `所有人的题都一样，已有 ${ranking.length}${ranking.length === 20 ? " 多" : ""} 人上榜`
-              : "所有人的题都一样，今天还没有人上榜"}
+              ? `所有人的题都一样，已有 ${ranking.length}${ranking.length === 20 ? " 多" : ""} 人上榜。`
+              : "所有人的题都一样，今天还没有人上榜。"}
         </p>
         <div className="flex flex-wrap gap-4">
           {guest ? (
@@ -89,7 +89,7 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
         </div>
       </Panel>
 
-      <Panel className="p-0!">
+      <Panel className="lined p-0!">
         <Link to="/words" className={rowClass}>
           <RowText icon="book" value={me.learned}>
             学过的词

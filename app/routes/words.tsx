@@ -3,10 +3,9 @@ import { Link } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { type Answered, api, ask, messageOf, type MetWords } from "../api.ts";
 import { Detail } from "../battle/detail.tsx";
-import { Icon } from "../components/icon.tsx";
-import { when } from "../components/run-title.ts";
+import { when } from "../components/run.tsx";
 import { toast } from "../components/toast.tsx";
-import { Button, ButtonLink, PageTitle, Panel } from "../components/ui.tsx";
+import { Button, ButtonLink, PageTitle, Panel, Verdict } from "../components/ui.tsx";
 import { WordRow } from "../components/word.tsx";
 import { signedIn } from "../session.ts";
 import type { Route } from "./+types/words.ts";
@@ -84,7 +83,7 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
         words: [...words, ...next.words.filter((word) => !there.has(word.id))],
       });
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
     } finally {
       setBusy(false);
     }
@@ -95,17 +94,27 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
   }
   return (
     <div className="px-5 pb-5">
-      <ul className="[&>li:first-child]:border-t-0">
+      <ul className="lined">
         {words.map((word) => (
-          <WordRow key={word.id} word={word} details={<Met wordId={word.id} />}>
-            <p className="text-right text-sm text-soft">
-              {/* Where all of them are, there is no need to say so of each. */}
-              {only !== "due" && (
-                <span className={word.standing === "due" ? "text-gold" : ""}>{backIn(word)}</span>
-              )}
-              {word.lapses > 0 && <span className="block">忘过 {word.lapses} 次</span>}
-            </p>
-          </WordRow>
+          <WordRow
+            key={word.id}
+            word={word}
+            stands={
+              <p>
+                {word.lapses > 0 && `忘过 ${word.lapses} 次`}
+                {/* Where all of them are, there is no need to say so of each. */}
+                {only !== "due" && (
+                  <>
+                    {word.lapses > 0 && "，"}
+                    <span className={word.standing === "due" ? "text-gold" : ""}>
+                      {backIn(word)}
+                    </span>
+                  </>
+                )}
+              </p>
+            }
+            details={<Met wordId={word.id} />}
+          />
         ))}
       </ul>
       {more && (
@@ -125,18 +134,15 @@ function Met({ wordId }: { wordId: number }) {
       try {
         setAnswers(await ask(api.words.met[":id"].$get({ param: { id: String(wordId) } })));
       } catch (error) {
-        toast(messageOf(error), true);
+        toast(messageOf(error), "bad");
       }
     }
     void load();
   }, [wordId]);
   return answers?.map((item) => (
     <article key={item.answeredAt} className="mb-4 border-l-[length:var(--u)] border-line pl-4">
-      <p className="mb-2 flex items-center gap-[0.6em] text-sm text-soft">
-        <Icon
-          name={item.correct ? "check" : "close"}
-          className={item.correct ? "text-good" : "text-bad"}
-        />
+      <p className="mb-2 iconed text-sm text-soft">
+        <Verdict right={item.correct} />
         {when(item.answeredAt)}，{item.correct ? "答对了" : "没答对"}
       </p>
       <Detail item={item} />

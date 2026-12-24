@@ -37,23 +37,25 @@ export function WordHead({
   );
 }
 
-// One of a list of words, with a `remark` before what it means, and at the end what there is to say
-// or do about it. Pressed, it opens, with all it means and the `details`.
+// One of a list of words, with a `remark` before what it means, how it `stands` after that, and at
+// the end what there is to do about it. Pressed, it opens, with all it means and the `details`.
 export function WordRow({
   word,
   remark,
+  stands,
   details,
   children,
 }: {
   word: { text: string; phonetic: string; meaning: string };
   remark?: ReactNode;
+  stands?: ReactNode;
   details?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [first, ...others] = sensesOf(word.meaning);
   return (
-    <li className="border-t-[length:var(--u)] border-line">
+    <li>
       <div className="relative flex items-center gap-3 py-2.5">
         {/* All of the line, under the other buttons on it. */}
         <button
@@ -67,16 +69,14 @@ export function WordRow({
           <p>
             <WordHead word={word} />
           </p>
-          <p className={`text-sm text-soft lg:text-base ${open ? "" : "truncate"}`}>
-            {remark}
-            {first}
-          </p>
-          {open &&
-            others.map((line) => (
-              <p key={line} className="text-sm text-soft lg:text-base">
-                {line}
-              </p>
-            ))}
+          <div className="flex gap-4 text-sm text-soft lg:text-base">
+            <div className={`min-w-0 flex-1 ${open ? "" : "truncate"}`}>
+              {remark}
+              {first}
+              {open && others.map((line) => <p key={line}>{line}</p>)}
+            </div>
+            {stands}
+          </div>
         </div>
         <div className="pointer-events-none relative shrink-0 [&_button]:pointer-events-auto">
           {children}

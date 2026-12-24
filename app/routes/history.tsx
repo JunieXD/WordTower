@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
-import { runTitle, when } from "../components/run-title.ts";
+import { runTitle, when } from "../components/run.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button, ButtonLink, PageTitle, Panel } from "../components/ui.tsx";
 import { signedIn } from "../session.ts";
@@ -28,7 +28,7 @@ export default function HistoryPage({ loaderData }: Route.ComponentProps) {
       const next = await ask(api.runs.$get({ query: { before: String(last.id) } }));
       setPage({ runs: [...runs, ...next.runs], more: next.more });
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
     } finally {
       setBusy(false);
     }
@@ -44,9 +44,9 @@ export default function HistoryPage({ loaderData }: Route.ComponentProps) {
         </Panel>
       ) : (
         <Panel className="p-0!">
-          <ul>
+          <ul className="lined">
             {runs.map((run) => (
-              <li key={run.id} className="border-b-[length:var(--u)] border-line last:border-b-0">
+              <li key={run.id}>
                 <Link
                   to={`/history/${run.id}`}
                   className="group flex items-center gap-4 px-4 py-3 hover:bg-well focus-visible:outline-offset-0 sm:px-5"

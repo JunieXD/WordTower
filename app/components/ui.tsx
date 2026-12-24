@@ -63,9 +63,9 @@ export function BottomBar({ className = "", ...props }: ComponentProps<"div">) {
   );
 }
 
-// One of a list of things to press, each a line across its window.
+// One of a list of things to press, each across all of its window.
 export const rowClass =
-  "group flex min-h-15 w-full items-center gap-3 border-b-[length:var(--u)] border-line px-5 text-left last:border-b-0 hover:bg-well focus-visible:outline-offset-0";
+  "group flex min-h-15 w-full items-center gap-3 px-5 text-left hover:bg-well focus-visible:outline-offset-0";
 
 // What such a line says, with an arrow when it leads on; `value` is what there is of it.
 export function RowText({
@@ -128,8 +128,31 @@ export function Field({
   );
 }
 
+export function TextArea({
+  label,
+  className = "",
+  ...props
+}: ComponentProps<"textarea"> & { label: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-2 block text-soft">{label}</span>
+      <textarea {...props} className={`${inputClass} resize-none ${className}`} />
+    </label>
+  );
+}
+
 export const inputClass =
   "slot block min-h-12 w-full appearance-none px-3.5 py-2 text-base text-ink placeholder:text-soft/80 focus-visible:outline-offset-0";
+
+// Whether an answer was right.
+export function Verdict({ right, className = "" }: { right: boolean; className?: string }) {
+  return (
+    <Icon
+      name={right ? "check" : "close"}
+      className={`${right ? "text-good" : "text-bad"} ${className}`}
+    />
+  );
+}
 
 // Something that went wrong, or is good to know.
 export function Notice({ bad = false, children }: { bad?: boolean; children: ReactNode }) {
@@ -152,7 +175,7 @@ export function PageTitle({
 }) {
   return (
     <div className="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-3">
-      <h1 className="flex items-center gap-[0.5em] text-xl">
+      <h1 className="iconed text-xl">
         <Icon name={icon} />
         {children}
       </h1>

@@ -5,6 +5,7 @@ import { MOST_WORDS } from "../../shared/limits.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf, type Word } from "../api.ts";
 import { Confirm, useConfirm } from "../components/dialog.tsx";
+import { useSending } from "../components/form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
 import {
@@ -34,9 +35,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
   const { confirm, asking } = useConfirm();
   const [name, setName] = useState(library.name);
   const [words, setWords] = useState<Word[]>(library.words);
-  const [busy, setBusy] = useState(false);
   const [recognizing, setRecognizing] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const has = new Set(words.map((word) => word.id));
 
@@ -54,23 +53,20 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
     });
   }
 
-  async function save() {
-    setBusy(true);
-    setFailure(null);
-    try {
-      await ask(
-        api.libraries[":id"].$put({
-          param: { id: String(library.id) },
-          json: { name, wordIds: words.map((word) => word.id) },
-        }),
-      );
-      setSaved(true);
-      toast("保存好了");
-    } catch (error) {
-      setFailure(messageOf(error));
-      setBusy(false);
-    }
-  }
+  const {
+    busy,
+    failure,
+    go: save,
+  } = useSending(async () => {
+    await ask(
+      api.libraries[":id"].$put({
+        param: { id: String(library.id) },
+        json: { name, wordIds: words.map((word) => word.id) },
+      }),
+    );
+    setSaved(true);
+    toast("保存好了");
+  });
   // Leaves once the page knows there is nothing to lose any more.
   useEffect(() => {
     if (saved) void navigate("/library");
@@ -89,7 +85,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
       setSaved(true);
       toast("删除了");
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
     }
   }
 
@@ -185,7 +181,7 @@ function Find({ has, onAdd }: { has: Set<number>; onAdd: (words: Word[]) => void
         const words = await ask(api.words.$get({ query: { q } }));
         if (!late) setFound({ q, words });
       } catch (error) {
-        if (!late) toast(messageOf(error), true);
+        if (!late) toast(messageOf(error), "bad");
       }
     }
     const timer = setTimeout(() => void find(), 180);
@@ -215,7 +211,7 @@ function Find({ has, onAdd }: { has: Set<number>; onAdd: (words: Word[]) => void
         />
       </div>
       {q !== "" && found && (
-        <ul className="mt-3">
+        <ul className="lined mt-3">
           {found.words.map((word) => (
             <WordRow key={word.id} word={word} remark={remarkOn(word)}>
               <Button
@@ -255,7 +251,7 @@ function AddMany({
       setText("");
       toast(`加了 ${result.found.length} 个词`);
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
     } finally {
       onRecognizing(false);
     }
@@ -321,14 +317,14 @@ function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: number) =
           还没有词，用上面的方法加几个。至少 {FEWEST_WORDS} 个才能闯塔，最多 {MOST_WORDS} 个。
         </p>
       )}
-      <ul>
+      <ul className="lined">
         {shown.map((word) => (
           <WordRow key={word.id} word={word} remark={remarkOn(word)}>
             <button
               type="button"
               aria-label={`去掉 ${word.text}`}
               onClick={() => onRemove(word.id)}
-              className="p-2 text-soft hover:text-bad"
+              className="-mr-2 grid size-10 place-items-center text-soft hover:text-bad"
             >
               <Icon name="close" />
             </button>

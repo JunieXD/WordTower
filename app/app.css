@@ -289,6 +289,19 @@
   }
 }
 
+/* A list with a line between one and the next. */
+@utility lined {
+  & > * + * {
+    border-top: var(--u) solid var(--line);
+  }
+}
+/* An icon and what it stands for. */
+@utility iconed {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
 /* Something sunk into the paper: a field to fill in, the course of a bar. */
 @utility slot {
   background: var(--well);

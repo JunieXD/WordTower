@@ -6,7 +6,7 @@ const PAGES: { to: string; name: string; icon: IconName; also?: string[] }[] = [
   { to: "/home", name: "主页", icon: "tower" },
   { to: "/library", name: "词库", icon: "book" },
   { to: "/upgrade", name: "强化", icon: "hammer" },
-  { to: "/ranking", name: "排行", icon: "trophy" },
+  { to: "/ranking", name: "排行榜", icon: "trophy" },
   { to: "/profile", name: "我的", icon: "helmet", also: ["/words", "/history"] },
 ];
 

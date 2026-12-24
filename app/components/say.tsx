@@ -12,7 +12,7 @@ function say(word: string) {
   speech.rate = 0.85;
   speech.addEventListener("error", ({ error }) => {
     // Those are when the next word cuts it short.
-    if (error !== "canceled" && error !== "interrupted") toast("这台设备读不出英语", true);
+    if (error !== "canceled" && error !== "interrupted") toast("这台设备读不出英语", "bad");
   });
   speechSynthesis.speak(speech);
 }

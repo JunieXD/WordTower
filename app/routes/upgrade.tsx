@@ -58,7 +58,7 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
       sound("coin");
       if (stat !== "hp") knight.current?.act("attack");
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
     } finally {
       setBuying(null);
     }
@@ -69,7 +69,7 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
       <PageTitle
         icon="hammer"
         action={
-          <p className="flex items-center gap-[0.4em] text-xl text-gold">
+          <p className="iconed text-xl text-gold">
             <Icon name="coin" />
             {me.coins}
           </p>
@@ -90,17 +90,14 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
             </span>
           )}
         </Hall>
-        <ul>
+        <ul className="lined">
           {STATS.map((one) => {
             const { step, most } = STRENGTHS[one.stat];
             const level = me.levels[one.stat];
             const cost = costOf(level);
             const full = level >= most;
             return (
-              <li
-                key={one.stat}
-                className="flex items-center gap-4 border-b-[length:var(--u)] border-line p-4 last:border-b-0 sm:px-5"
-              >
+              <li key={one.stat} className="flex items-center gap-4 p-4 sm:px-5">
                 <Icon name={one.icon} className="text-3xl" />
                 <div className="min-w-0 flex-1">
                   <h2 className="text-lg leading-snug">

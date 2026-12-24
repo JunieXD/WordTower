@@ -7,7 +7,7 @@ import { Knight, px } from "../world/figure.tsx";
 import { Hall } from "../world/hall.tsx";
 import type { Route } from "./+types/ranking.ts";
 
-export const meta: Route.MetaFunction = () => [{ title: `排行 - ${SITE}` }];
+export const meta: Route.MetaFunction = () => [{ title: `排行榜 - ${SITE}` }];
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   await signedIn(request);
@@ -35,7 +35,7 @@ export default function Ranking({ loaderData: { which, daily } }: Route.Componen
   return (
     <>
       <PageTitle icon="trophy">
-        {month} 月 {date} 日的排行
+        {month} 月 {date} 日的排行榜
       </PageTitle>
       <Panel className="p-0!">
         <Hall className="h-[calc(98*var(--px))]">
@@ -86,7 +86,7 @@ export default function Ranking({ loaderData: { which, daily } }: Route.Componen
             )}
           </div>
         )}
-        <ol>
+        <ol className="lined">
           {ranking.map((entry) => (
             <Row key={entry.rank} entry={entry} />
           ))}
@@ -117,7 +117,7 @@ function Row({ entry }: { entry: Entry }) {
   return (
     <li
       aria-current={entry.mine || undefined}
-      className={`flex items-center gap-4 border-b-[length:var(--u)] border-line px-4 py-3 last:border-b-0 sm:px-5 ${entry.mine ? "bg-well" : ""}`}
+      className={`flex items-center gap-4 px-4 py-3 sm:px-5 ${entry.mine ? "bg-well" : ""}`}
     >
       <span
         className={`grid size-8 shrink-0 place-items-center leading-none ${metal === undefined ? "text-soft" : "text-char shadow-[0_0_0_var(--u)_var(--edge)]"}`}

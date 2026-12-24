@@ -1,14 +1,11 @@
 import { hc, type InferResponseType } from "hono/client";
 import type { Api } from "../server/app.ts";
-
-// Fetching takes a moment, an answer as long as the marking of a translation.
-const tooLong = ({ method }: Request) => (method === "GET" ? 8_000 : 20_000);
-const WAITS = [700, 1500, 3000];
+import { toast } from "./components/toast.tsx";
 
 // The whole reply, or null: a connection may also die in the middle of one.
-async function attempt(request: Request) {
+async function attempt(request: Request, tooLong: number) {
   const late = new AbortController();
-  const timer = setTimeout(() => late.abort(), tooLong(request));
+  const timer = setTimeout(() => late.abort(), tooLong);
   try {
     const reply = await fetch(request.clone(), { signal: late.signal });
     return new Response(await reply.blob(), reply);
@@ -22,21 +19,29 @@ async function attempt(request: Request) {
 // What can be asked again without anything happening twice. An answer has a number, so that one
 // which got there isn't counted again (server/modules/runs/service.ts).
 const AGAIN = /^(?:GET|PUT) |^POST \/api\/runs(?:\/\d+\/answers)?$/;
+const WAITS = [700, 1500, 3000];
 
-// Phones lose their network in lifts, and a new version takes the server away for two seconds:
-// tries for a while before anyone hears of it.
+// Nothing of ours takes long, but a translation waits its turn with the model.
+const isMarked = (init?: RequestInit) =>
+  typeof init?.body === "string" && init.body.includes('"type":"translation"');
+
+// Phones lose their network in lifts, and a new version takes the server away for two seconds: says
+// so, and tries for a while.
 async function patiently(input: RequestInfo | URL, init?: RequestInit) {
   const request = new Request(input, init);
   const path = request.url.slice(location.origin.length);
+  const waits = AGAIN.test(`${request.method} ${path}`) ? WAITS : [];
+  const tooLong = waits.length > 0 && !isMarked(init) ? 8_000 : 20_000;
   // The first try may have been made already, by app/early.js.
   const early = request.method === "GET" ? window.early?.[path] : undefined;
   delete window.early?.[path];
-  let reply = await (early ?? attempt(request));
-  for (const wait of AGAIN.test(`${request.method} ${path}`) ? WAITS : []) {
+  let reply = await (early ?? attempt(request, tooLong));
+  for (const [tried, wait] of waits.entries()) {
     // These two are the proxy's, when there is no server behind it.
     if (reply && reply.status !== 502 && reply.status !== 504) break;
+    if (tried === 0) toast("网络不太稳，正在重试", "wait");
     await new Promise((resolve) => setTimeout(resolve, wait));
-    reply = await attempt(request);
+    reply = await attempt(request, tooLong);
   }
   if (!reply) throw new TypeError("No reply");
   return reply;

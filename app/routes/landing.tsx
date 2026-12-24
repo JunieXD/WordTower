@@ -33,7 +33,7 @@ export default function Landing() {
       setMe(await ask(api.auth.guest.$post()));
       await navigate("/library?first=1");
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
       setBusy(false);
     }
   }

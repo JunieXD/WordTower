@@ -25,7 +25,7 @@ export async function enter(request: Request, daily: boolean) {
     const to = error instanceof ApiError ? INSTEAD[error.code] : undefined;
     if (!(error instanceof ApiError) || to === undefined) throw error;
     // That page says itself what it is for.
-    if (error.code !== "nothing_selected") toast(error.message, true);
+    if (error.code !== "nothing_selected") toast(error.message, "bad");
     throw redirect(to);
   }
 }

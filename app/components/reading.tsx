@@ -2,6 +2,10 @@ import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "re
 import { pieces } from "../../shared/question.ts";
 import { api, ask, messageOf, type Sense } from "../api.ts";
 import { keep, kept } from "../kept.ts";
+import { isGuest } from "../session.ts";
+import { Icon } from "./icon.tsx";
+import { toast } from "./toast.tsx";
+import { Button } from "./ui.tsx";
 import { Meanings, WordHead } from "./word.tsx";
 
 const USED = "looked-up";
@@ -198,12 +202,42 @@ function LookUp({ word, secret }: { word: string; secret: string[] }) {
     <div className="grid gap-3">
       {found.slice(0, MOST).map((sense) => (
         <div key={sense.id}>
-          <p>
-            <WordHead word={sense} />
-          </p>
+          <div className="flex items-start justify-between gap-3">
+            <p>
+              <WordHead word={sense} />
+            </p>
+            {!isGuest() && <Note sense={sense} />}
+          </div>
           <Meanings of={sense.meaning} most={3} />
         </div>
       ))}
     </div>
+  );
+}
+
+// Puts a word into the notebook, one of their libraries, to be asked about soon.
+function Note({ sense: { id, text, asked, noted } }: { sense: Sense }) {
+  const [state, setState] = useState<"plus" | "hourglass" | "check">(noted ? "check" : "plus");
+  async function note() {
+    setState("hourglass");
+    try {
+      await ask(api.libraries.notebook[":id"].$put({ param: { id: String(id) } }));
+      setState("check");
+      toast(asked ? "记到生词本了，闯塔时会考到" : "记到生词本了，不过还没有题，不会考到");
+    } catch (error) {
+      setState("plus");
+      toast(messageOf(error), "bad");
+    }
+  }
+  return (
+    <Button
+      size="sm"
+      look="plain"
+      disabled={state !== "plus"}
+      aria-label={state === "check" ? `${text} 在生词本里` : `把 ${text} 记到生词本`}
+      onClick={() => void note()}
+    >
+      <Icon name={state} />
+    </Button>
   );
 }

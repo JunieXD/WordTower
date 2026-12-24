@@ -12,7 +12,7 @@ export const wordRoutes = new Hono<Env>()
   })
   .get("/look", signedIn, query(z.object({ word: z.string().min(1).max(40) })), async (c) => {
     rateLimit(`look:${c.var.viewer.id}`, 60, 60_000);
-    return c.json(await words.lookUp(c.req.valid("query").word));
+    return c.json(await words.lookUp(c.var.viewer.id, c.req.valid("query").word));
   })
   .get(
     "/met",

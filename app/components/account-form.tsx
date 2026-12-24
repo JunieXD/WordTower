@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, ask, type Me, messageOf } from "../api.ts";
+import { api, ask, type Me } from "../api.ts";
 import { setMe } from "../session.ts";
+import { useSending } from "./form.tsx";
 import { Icon } from "./icon.tsx";
 import { Button, Field, Notice } from "./ui.tsx";
 
@@ -22,28 +23,12 @@ export function AccountForm({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  async function go() {
-    setBusy(true);
-    setFailure(null);
-    try {
-      onDone(await send({ username, password }));
-    } catch (error) {
-      setFailure(messageOf(error));
-      setBusy(false);
-    }
-  }
+  const { busy, failure, onSubmit } = useSending(async () =>
+    onDone(await send({ username, password })),
+  );
 
   return (
-    <form
-      className="grid gap-5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void go();
-      }}
-    >
+    <form className="grid gap-5" onSubmit={onSubmit}>
       <Field
         label="用户名"
         name="username"

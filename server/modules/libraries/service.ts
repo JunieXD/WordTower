@@ -1,5 +1,5 @@
 import { sql } from "kysely";
-import { MOST_LIBRARIES } from "../../../shared/limits.ts";
+import { MOST_LIBRARIES, MOST_WORDS } from "../../../shared/limits.ts";
 import { db, type Executor } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 
@@ -15,6 +15,14 @@ export const isLearned = (
 ) => sql<boolean>`EXISTS (
   SELECT 1 FROM library_words lw JOIN user_libraries ul USING (library_id)
   WHERE ul.user_id = ${userId} AND lw.word_id = ${sql.ref(word)})`;
+
+// Where words go that someone comes across and wants to learn. It is one of their own libraries,
+// known by its name, and there from the first of them on.
+const NOTEBOOK = "生词本";
+
+export const isNoted = (userId: number) => sql<boolean>`EXISTS (
+  SELECT 1 FROM libraries l JOIN library_words lw ON lw.library_id = l.id
+  WHERE l.owner_id = ${userId} AND l.name = ${NOTEBOOK} AND lw.word_id = w.id)`;
 
 const missing = () => new AppError(404, "not_found", "没有这个词库");
 
@@ -67,8 +75,8 @@ export async function selectLibraries(userId: number, ids: number[]) {
   return listLibraries(userId);
 }
 
-export async function createLibrary(userId: number, name: string) {
-  const { count } = await db
+export async function createLibrary(userId: number, name: string, executor: Executor = db) {
+  const { count } = await executor
     .selectFrom("libraries")
     .select(({ fn }) => fn.countAll<number>().as("count"))
     .where("owner_id", "=", userId)
@@ -76,11 +84,51 @@ export async function createLibrary(userId: number, name: string) {
   if (count >= MOST_LIBRARIES) {
     throw new AppError(409, "too_many", `最多建 ${MOST_LIBRARIES} 个词库`);
   }
-  return db
+  return executor
     .insertInto("libraries")
     .values({ owner_id: userId, name })
     .returning("id")
     .executeTakeFirstOrThrow();
+}
+
+// They learn from it from now on, and from the word soon: a new one is among few, and one they have
+// met comes back now.
+export async function noteWord(userId: number, wordId: number) {
+  await db.transaction().execute(async (trx) => {
+    // One after the other: two first words at once would each start a notebook.
+    await trx.selectFrom("users").select("id").where("id", "=", userId).forUpdate().execute();
+    let notebook = await trx
+      .selectFrom("libraries")
+      .select("id")
+      .where("owner_id", "=", userId)
+      .where("name", "=", NOTEBOOK)
+      .orderBy("id")
+      .executeTakeFirst();
+    if (!notebook) {
+      notebook = await createLibrary(userId, NOTEBOOK, trx);
+      await sql`INSERT INTO user_libraries (user_id, library_id, position)
+        SELECT ${userId}, ${notebook.id}, coalesce(max(position) + 1, 0)
+        FROM user_libraries WHERE user_id = ${userId}`.execute(trx);
+    }
+    const { rows: added } = await sql`INSERT INTO library_words (library_id, word_id)
+      SELECT ${notebook.id}, id FROM words WHERE id = ${wordId}
+      ON CONFLICT DO NOTHING RETURNING word_id`.execute(trx);
+    if (added.length === 0) return;
+    const { count } = await trx
+      .selectFrom("library_words")
+      .select(({ fn }) => fn.countAll<number>().as("count"))
+      .where("library_id", "=", notebook.id)
+      .executeTakeFirstOrThrow();
+    if (count > MOST_WORDS) {
+      throw new AppError(409, "too_many", `${NOTEBOOK}满了，最多 ${MOST_WORDS} 个词`);
+    }
+    await trx
+      .updateTable("user_words")
+      .set({ due_at: sql<Date>`least(due_at, now())` })
+      .where("user_id", "=", userId)
+      .where("word_id", "=", wordId)
+      .execute();
+  });
 }
 
 async function assertOwned(executor: Executor, userId: number, id: number) {
@@ -130,6 +178,10 @@ export async function updateLibrary(
 }
 
 export async function removeLibrary(userId: number, id: number) {
-  await assertOwned(db, userId, id);
-  await db.deleteFrom("libraries").where("id", "=", id).where("owner_id", "=", userId).execute();
+  const { numDeletedRows } = await db
+    .deleteFrom("libraries")
+    .where("id", "=", id)
+    .where("owner_id", "=", userId)
+    .executeTakeFirst();
+  if (numDeletedRows === 0n) throw missing();
 }

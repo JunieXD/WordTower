@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 // The main ways through the site in a real browser, against what `pnpm build` made.
 export default defineConfig({
   testDir: "e2e",
+  fullyParallel: true,
   use: { baseURL: "http://localhost:3100", trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: devices["Desktop Chrome"] },

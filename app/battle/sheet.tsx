@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { unmarked } from "../../shared/question.ts";
 import type { AnswerResult } from "../../shared/run.ts";
 import { Icon } from "../components/icon.tsx";
+import { Verdict } from "../components/ui.tsx";
 import { sensesOf } from "../components/word.tsx";
 
 // What the answer was, and why, with what to press after reading it.
@@ -14,13 +15,13 @@ export function Sheet({ result, children }: { result: AnswerResult; children: Re
     >
       <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 sm:px-6">
         <div className="mb-1.5 flex flex-wrap items-center gap-x-6 text-lg">
-          <p className={`flex items-center gap-[0.5em] ${correct ? "text-good" : "text-bad"}`}>
-            <Icon name={correct ? "check" : "close"} />
+          <p className={`iconed ${correct ? "text-good" : "text-bad"}`}>
+            <Verdict right={correct} />
             {correct ? "答对了" : "没答对"}
             {given.type === "translation" && <span>{given.score} 分</span>}
           </p>
           {up && (
-            <p className="flex items-center gap-[0.5em] text-gold">
+            <p className="iconed text-gold">
               <Icon name="gem" />
               升到 {up.level} 级，送 {up.coins} 金币
             </p>
@@ -59,19 +60,13 @@ export function Why({
     return (
       <>
         <ul className="mb-2 grid gap-1">
-          {solution.words.map(({ text, meaning }, i) => {
-            const right = filled[i] === text;
-            return (
-              <li key={text} className="flex items-baseline gap-[0.5em]">
-                <Icon
-                  name={right ? "check" : "close"}
-                  className={`self-center ${right ? "text-good" : "text-bad"}`}
-                />
-                <span lang="en">{text}</span>
-                <span className="min-w-0 truncate text-soft">{sensesOf(meaning)[0]}</span>
-              </li>
-            );
-          })}
+          {solution.words.map(({ text, meaning }, i) => (
+            <li key={text} className="flex gap-[0.5em]">
+              <Verdict right={filled[i] === text} className="mt-[0.3em]" />
+              <span lang="en">{text}</span>
+              <span className="min-w-0 text-soft">{sensesOf(meaning)[0]}</span>
+            </li>
+          ))}
         </ul>
         <p>{solution.zh}</p>
       </>

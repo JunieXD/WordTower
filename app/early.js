@@ -3,14 +3,13 @@
 
 // Asks for what the page shows first. app/api.ts takes it from here, as the first of its tries.
 const more = {
-  "/home": ["/api/daily"],
-  "/library": ["/api/libraries"],
-  "/ranking": ["/api/daily?day=today"],
-  "/ranking?day=yesterday": ["/api/daily?day=yesterday"],
-  "/history": ["/api/runs"],
-}[location.pathname + location.search];
+  "/home": "/api/daily",
+  "/library": "/api/libraries",
+  "/ranking": `/api/daily${location.search || "?day=today"}`,
+  "/history": "/api/runs",
+}[location.pathname];
 window.early = {};
-for (const path of ["/api/me", ...(more ?? [])]) {
+for (const path of more ? ["/api/me", more] : ["/api/me"]) {
   const late = new AbortController();
   const timer = setTimeout(() => late.abort(), 8000);
   window.early[path] = fetch(path, { signal: late.signal })

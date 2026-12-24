@@ -1,14 +1,21 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./icon.tsx";
 
+const LOOKS = {
+  good: { icon: "check", className: "text-good", stays: 2500 },
+  bad: { icon: "close", className: "text-bad", stays: 4500 },
+  wait: { icon: "hourglass", className: "", stays: 4500 },
+} as const;
+type Look = keyof typeof LOOKS;
+
 // A line at the top that says how something went and goes away by itself.
-type Toast = { id: number; text: string; bad: boolean };
+type Toast = { id: number; text: string; look: Look };
 
 let show: ((toast: Toast) => void) | null = null;
 let count = 0;
 
-export function toast(text: string, bad = false) {
-  show?.({ id: ++count, text, bad });
+export function toast(text: string, look: Look = "good") {
+  show?.({ id: ++count, text, look });
 }
 
 export function Toasts() {
@@ -21,7 +28,7 @@ export function Toasts() {
   }, []);
   useEffect(() => {
     if (!current) return undefined;
-    const timer = setTimeout(() => setCurrent(null), current.bad ? 4500 : 2500);
+    const timer = setTimeout(() => setCurrent(null), LOOKS[current.look].stays);
     return () => clearTimeout(timer);
   }, [current]);
   return (
@@ -32,8 +39,8 @@ export function Toasts() {
       {current && (
         <p key={current.id} className="window rise flex max-w-md gap-[0.6em] px-5 py-3">
           <Icon
-            name={current.bad ? "close" : "check"}
-            className={`mt-[0.3em] ${current.bad ? "text-bad" : "text-good"}`}
+            name={LOOKS[current.look].icon}
+            className={`mt-[0.3em] ${LOOKS[current.look].className}`}
           />
           {current.text}
         </p>

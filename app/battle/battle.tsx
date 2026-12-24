@@ -80,7 +80,7 @@ function Fight({ entered }: { entered: RunView }) {
       setResult(reply);
       scene.current?.play(reply.events);
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
       if (error instanceof ApiError && MOVED_ON.includes(error.code)) await revalidate();
     } finally {
       setSending(false);

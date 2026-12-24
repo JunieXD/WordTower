@@ -4,7 +4,7 @@ import { FEWEST_WORDS } from "../../shared/battle.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, type Library, messageOf } from "../api.ts";
 import { choicesSaved, saveChoice } from "../choices.ts";
-import { Dialog } from "../components/dialog.tsx";
+import { FormDialog } from "../components/form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
 import {
@@ -50,7 +50,7 @@ export default function Libraries({ loaderData: { libraries } }: Route.Component
     try {
       saved.current = chosenOf(await saving);
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
     }
     if (choice === latest.current) setChosen(saved.current);
   }
@@ -75,9 +75,9 @@ export default function Libraries({ loaderData: { libraries } }: Route.Component
           : "可以几个一起背，新词从里面轮着出。"}
       </p>
       <Panel className="p-0!">
-        <ul>
+        <ul className="lined">
           {libraries.map((library) => (
-            <li key={library.id} className="border-b-[length:var(--u)] border-line last:border-b-0">
+            <li key={library.id}>
               {first ? (
                 <button
                   type="button"
@@ -184,45 +184,26 @@ function Row({
 function Create({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
   async function create() {
-    setBusy(true);
-    try {
-      const { id } = await ask(api.libraries.$post({ json: { name } }));
-      await navigate(`/library/${id}`);
-    } catch (error) {
-      setFailure(messageOf(error));
-      setBusy(false);
-    }
+    const { id } = await ask(api.libraries.$post({ json: { name } }));
+    await navigate(`/library/${id}`);
   }
   return (
-    <Dialog title="新建词库" onClose={onClose}>
-      <form
-        className="grid gap-5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void create();
-        }}
-      >
-        <Field
-          label="名字"
-          value={name}
-          maxLength={30}
-          required
-          placeholder="比如：这周的生词"
-          onChange={(event) => setName(event.target.value)}
-        />
-        {failure !== null && <Notice bad>{failure}</Notice>}
-        <div className="flex justify-end gap-4">
-          <Button look="plain" onClick={onClose}>
-            取消
-          </Button>
-          <Button type="submit" busy={busy} disabled={name.trim() === ""}>
-            建好去加词
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+    <FormDialog
+      title="新建词库"
+      submit="建好去加词"
+      ready={name.trim() !== ""}
+      send={create}
+      onClose={onClose}
+    >
+      <Field
+        label="名字"
+        value={name}
+        maxLength={30}
+        required
+        placeholder="比如：这周的生词"
+        onChange={(event) => setName(event.target.value)}
+      />
+    </FormDialog>
   );
 }

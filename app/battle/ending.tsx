@@ -8,6 +8,7 @@ import { type Answered, api, ask, type Me, type RunDetail } from "../api.ts";
 import { Claim } from "../components/account-form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Lately } from "../components/lately.tsx";
+import { Gains } from "../components/run.tsx";
 import { Say } from "../components/say.tsx";
 import { Button, ButtonLink, Panel } from "../components/ui.tsx";
 import { sensesOf } from "../components/word.tsx";
@@ -109,27 +110,12 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
         <p className="text-soft">{daily ? "今天的挑战到这里" : "这一局到这里"}</p>
         <p className="text-3xl">第 {run.floor} 层</p>
         {run.record && (
-          <p className="flex items-center gap-[0.5em] text-gold">
+          <p className="iconed text-gold">
             <Icon name="flag" />
             新纪录
           </p>
         )}
-        <p className="flex min-h-[1.6em] flex-wrap justify-center gap-x-6">
-          <span className="flex items-center gap-[0.4em]">
-            <Icon name="gem" />
-            {run.exp} 经验
-          </span>
-          <span className="flex items-center gap-[0.4em]">
-            <Icon name="coin" />
-            {run.coins} 金币
-          </span>
-          {detail && (
-            <span className="flex items-center gap-[0.4em]">
-              <Icon name="check" />
-              答对 {detail.run.correct}/{detail.run.answers}
-            </span>
-          )}
-        </p>
+        <Gains run={run} score={detail?.run} className="justify-center" />
         {me && <Lately me={me} />}
       </Panel>
       <div className="grid gap-4 sm:auto-cols-fr sm:grid-flow-col">
@@ -161,17 +147,14 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
               看每一题
             </Link>
           </div>
-          <dl>
+          <dl className="lined">
             {missed.map(([word, meaning]) => (
-              <div
-                key={word}
-                className="flex items-baseline gap-3 border-t-[length:var(--u)] border-line py-2"
-              >
+              <div key={word} className="flex items-baseline gap-3 py-2">
                 <dt className="shrink-0 text-lg">
                   <span lang="en">{word}</span>
                   <Say word={word} />
                 </dt>
-                <dd className="min-w-0 truncate text-soft">{meaning}</dd>
+                <dd className="min-w-0 text-soft">{meaning}</dd>
               </div>
             ))}
           </dl>

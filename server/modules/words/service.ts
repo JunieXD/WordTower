@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import { db } from "../../platform/db.ts";
-import { hasQuestion, isLearned } from "../libraries/service.ts";
+import { hasQuestion, isLearned, isNoted } from "../libraries/service.ts";
 
 const SENSE = ["w.id", "w.text", "w.phonetic", "w.meaning"] as const;
 const COLUMNS = [...SENSE, hasQuestion(sql`w.id`).as("asked")] as const;
@@ -51,11 +51,11 @@ export function bare(token: string) {
 // What a word from a text means: as it stands there, and as a form of others ("left" is 左边的, and
 // of "leave"), the more common first. All of them: the page has to know when one is being asked
 // about.
-export function lookUp(token: string) {
+export function lookUp(userId: number, token: string) {
   const text = bare(token);
   return db
     .selectFrom("words as w")
-    .select(SENSE)
+    .select([...COLUMNS, isNoted(userId).as("noted")])
     .where(
       "w.id",
       "in",

@@ -44,7 +44,12 @@ export function Install() {
       >
         添加
       </Button>
-      <button type="button" aria-label="不用了" onClick={close} className="p-2 text-soft">
+      <button
+        type="button"
+        aria-label="不用了"
+        onClick={close}
+        className="-mr-2 grid size-10 place-items-center text-soft hover:text-ink"
+      >
         <Icon name="close" />
       </button>
     </Panel>

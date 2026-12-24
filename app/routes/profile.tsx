@@ -5,21 +5,12 @@ import { levelOf } from "../../shared/level.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf } from "../api.ts";
 import { Claim } from "../components/account-form.tsx";
-import { Dialog, useConfirm } from "../components/dialog.tsx";
+import { useConfirm } from "../components/dialog.tsx";
+import { FormDialog } from "../components/form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Message } from "../components/message.tsx";
 import { toast } from "../components/toast.tsx";
-import {
-  Button,
-  Field,
-  Meter,
-  Notice,
-  PageTitle,
-  Panel,
-  rowClass,
-  RowText,
-  Stat,
-} from "../components/ui.tsx";
+import { Field, Meter, PageTitle, Panel, rowClass, RowText, Stat } from "../components/ui.tsx";
 import { currentMe, setMe } from "../session.ts";
 import { soundIsOn, turnSound } from "../sound.ts";
 import { Knight } from "../world/figure.tsx";
@@ -56,7 +47,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
       setMe(null);
       await navigate("/", { replace: true });
     } catch (error) {
-      toast(messageOf(error), true);
+      toast(messageOf(error), "bad");
     }
   }
 
@@ -64,7 +55,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
     <>
       <PageTitle icon="helmet">我的</PageTitle>
       <div className="grid gap-6">
-        <Panel className="p-0!">
+        <Panel className="lined p-0!">
           <div className="flex items-center gap-5 p-5">
             <div className="frame shrink-0">
               <Hall className="size-[calc(44*var(--px))]">
@@ -80,7 +71,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
               </p>
             </div>
           </div>
-          <dl className="grid grid-cols-3 gap-x-3 gap-y-5 border-t-[length:var(--u)] border-line p-5">
+          <dl className="grid grid-cols-3 gap-x-3 gap-y-5 p-5">
             <Stat icon="heart" name="血量">
               {maxHp}
             </Stat>
@@ -119,7 +110,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
           </Panel>
         )}
 
-        <Panel className="p-0!">
+        <Panel className="lined p-0!">
           <Link to="/words" className={rowClass}>
             <RowText icon="book">学过的词</RowText>
           </Link>
@@ -166,60 +157,35 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
 function NewPassword({ username, onClose }: { username: string; onClose: () => void }) {
   const [now, setNow] = useState("");
   const [next, setNext] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
   async function change() {
-    setBusy(true);
-    try {
-      await ask(api.me.password.$post({ json: { now, next } }));
-      toast("密码改好了，别的设备要重新登录");
-      onClose();
-    } catch (error) {
-      setFailure(messageOf(error));
-      setBusy(false);
-    }
+    await ask(api.me.password.$post({ json: { now, next } }));
+    toast("密码改好了，别的设备要重新登录");
+    onClose();
   }
   return (
-    <Dialog title="改密码" onClose={onClose}>
-      <form
-        className="grid gap-5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void change();
-        }}
-      >
-        {/* So that the browser knows whose password it is to keep. */}
-        <input type="text" autoComplete="username" value={username} readOnly hidden />
-        <Field
-          label="现在的密码"
-          type="password"
-          autoComplete="current-password"
-          required
-          maxLength={100}
-          value={now}
-          onChange={(event) => setNow(event.target.value)}
-        />
-        <Field
-          label="新密码"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={6}
-          maxLength={100}
-          hint="至少 6 位"
-          value={next}
-          onChange={(event) => setNext(event.target.value)}
-        />
-        {failure !== null && <Notice bad>{failure}</Notice>}
-        <div className="flex justify-end gap-4">
-          <Button look="plain" onClick={onClose}>
-            取消
-          </Button>
-          <Button type="submit" busy={busy}>
-            改密码
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+    <FormDialog title="改密码" submit="改密码" ready send={change} onClose={onClose}>
+      {/* So that the browser knows whose password it is to keep. */}
+      <input type="text" autoComplete="username" value={username} readOnly hidden />
+      <Field
+        label="现在的密码"
+        type="password"
+        autoComplete="current-password"
+        required
+        maxLength={100}
+        value={now}
+        onChange={(event) => setNow(event.target.value)}
+      />
+      <Field
+        label="新密码"
+        type="password"
+        autoComplete="new-password"
+        required
+        minLength={6}
+        maxLength={100}
+        hint="至少 6 位"
+        value={next}
+        onChange={(event) => setNext(event.target.value)}
+      />
+    </FormDialog>
   );
 }

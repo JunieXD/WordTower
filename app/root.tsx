@@ -48,6 +48,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        <Toasts />
         <ScrollRestoration />
         <Scripts />
       </body>
@@ -118,7 +119,6 @@ export default function App() {
     <>
       <Going />
       <Outlet />
-      <Toasts />
     </>
   );
 }
