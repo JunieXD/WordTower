@@ -22,6 +22,7 @@
 - 用户浏览器里的报错由 `app/report.ts` 发回来，记在服务器日志里。
 - 请求和数据库里的 JSON 用 `shared/schemas.ts` 校验；页面只引用它的类型，免得把 zod 带进浏览器。
 - 出给用户看的错误用 `AppError`，带一个 `code` 和一句能直接显示的中文。
+- 同一种东西只有一种写法：要填要交的弹窗用 `FormDialog`，等结果的按钮用 `busy`，顶上的一句话用 `toast`，列表里的分隔线用 `lined`，图标加文字用 `iconed`，都在 `app/components/` 和 `app/app.css` 里。缺了再加，不在页面里另写一份。
 - 数值都在 `shared/`：血量、伤害、升级价格和奖励在 `battle.ts`，等级在 `level.ts`，每人每天能玩多少在 `limits.ts`。改完运行 `node scripts/balance.ts`，它把一局多长、能爬多高、多久升一级算出来给你看。改选词和复习时运行 `node --env-file=.env scripts/simulate.ts 4000 cet4 40 90`：让一个对词频第 4000 位上下的词认识一半的假人背四级、每天 40 题、连玩 90 天，看复习会不会越积越多、最后记住多少词。怪物的攻击比血量多长一次方：玩家变强以后爬得更高，但一局不会没完没了。
 - 下一题考哪个词由 `server/modules/questions/select.ts` 决定：到期的词里最快要忘的先来；新词从这个人刚好够得着的词频附近挑，答对往生僻处走，答错往回退，第一次见的词大约七成能答对。隔多久复习由 `server/modules/memory/` 按 FSRS 算。
 - 大模型只用来批改翻译，出题是手动运行的脚本。用哪个模型写在 `server/platform/llm.ts`，全站排队一个一个地问，等不到就换一道不用批改的题。
@@ -51,7 +52,7 @@ EVERY_BROWSER=1 pnpm e2e    # 再加上 Safari 和 Firefox 的内核，改了页
 都放在 `data/`，不入库。
 
 1. 从 [ECDICT](https://github.com/skywind3000/ECDICT) 下载 `ecdict.csv`，整理成词典：
-   `python3 scripts/words.py data/ecdict/ecdict.csv data/words.jsonl data/word-order.json`。最后一个文件记着哪些词要把常用的词性排到前面（页面很多地方只显示第一行释义），没有它也能跑。
+   `python3 scripts/words.py data/ecdict/ecdict.csv data/words.jsonl data/word-order.json`。最后一个文件记着哪些词要把常用的词性排到前面（页面很多地方只显示第一行释义），可以不给。
 2. 出题。`scripts/fill.ts` 可以随时停下再接着跑，第二个参数写 `core` 就只做中考到考研的词，第三个参数是最多花多少 credits。它一次只问一道，所以慢：每分钟十来道。现有的四万多道是 2026-12 用更多并发做的，花了约 2000 credits。
    ```bash
    node --env-file=.env scripts/fill.ts pairs all 2000      # 每词一道猜词、一道翻译
