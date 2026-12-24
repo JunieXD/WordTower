@@ -23,7 +23,7 @@ pnpm run deploy --seed    # 同时把 data/ 里的词典和题库写进去，删
 ## 看用量
 
 ```bash
-docker exec wordtower node scripts/stats.ts   # 在服务器上：最近七天的人数、答题数、模型花费，报错的题，和大家提的意见
+docker exec wordtower node scripts/stats.ts   # 在服务器上：最近七天的人数、答题数、模型花费，报错的和评分低的题，和大家提的意见
 ```
 
 防滥用的线都在 `shared/limits.ts`：不注册能玩多少题，注册后一天能答多少题、让模型批改多少句。模型一天总共能花多少 credits 由服务器 `.env` 里的 `MODEL_CREDITS_A_DAY` 决定，花完当天就不再出翻译题，别的照常。

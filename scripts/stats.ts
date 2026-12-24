@@ -44,6 +44,16 @@ const { rows: reports } = await sql<Record<string, unknown>>`
 console.log("最近报错的题");
 console.table(reports);
 
+const { rows: disliked } = await sql<Record<string, unknown>>`
+  SELECT f.question_id AS "题",
+    (SELECT string_agg(w.text, '、') FROM question_words qw JOIN words w ON w.id = qw.word_id
+      WHERE qw.question_id = f.question_id) AS "词",
+    round(avg(f.rating), 1) AS "平均几星", count(f.rating) AS "几个人打的"
+  FROM question_feedback f GROUP BY f.question_id HAVING avg(f.rating) <= 3
+  ORDER BY count(f.rating) DESC, avg(f.rating) LIMIT 15`.execute(db);
+console.log("评分低的题");
+console.table(disliked);
+
 const { rows: messages } = await sql<{ at: string; who: string; text: string }>`
   SELECT to_char(m.created_at AT TIME ZONE 'Asia/Shanghai', 'MM-DD HH24:MI') AS at,
     coalesce(u.username, '游客 ' || u.id, '没登录的人') AS who, m.text
