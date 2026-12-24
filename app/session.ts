@@ -3,17 +3,22 @@ import { api, ask, type Me } from "./api.ts";
 
 // Who is signed in, as last heard from the server.
 let me: Me | null | undefined;
+let times = 0;
 
 export function setMe(value: Me | null) {
   me = value;
+  times++;
 }
 
 // Someone playing without an account.
 export const isGuest = () => me?.username === null;
 
 export async function refreshMe() {
-  me = await ask(api.me.$get());
-  return me;
+  const before = times;
+  const heard = await ask(api.me.$get());
+  // Unless they have signed in or out since it was asked.
+  if (times === before) me = heard;
+  return me ?? null;
 }
 
 export async function knownMe() {

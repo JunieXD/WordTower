@@ -1,8 +1,10 @@
+import { Hono } from "hono";
 import { sql } from "kysely";
 import { expect, test } from "vitest";
 import { ok, refusal, visitor } from "../../../test/client.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
+import { skipTitle } from "./routes.ts";
 import { clearSessions } from "./service.ts";
 
 const account = (username: string, password = "secret1") => ({ json: { username, password } });
@@ -160,4 +162,32 @@ test("guessing a password gets slow", async () => {
   const reply = await visitor().auth.login.$post(account("Target"));
   expect(reply.status).toBe(429);
   expect(Number(reply.headers.get("retry-after"))).toBeGreaterThan(0);
+});
+
+test("the title screen is for those who aren't signed in", async () => {
+  const title = new Hono().get("/", skipTitle, (c) => c.text("title"));
+  const open = async (cookie = "") => {
+    const reply = await title.request("/", { headers: { cookie } });
+    return reply.headers.get("location") ?? (await reply.text());
+  };
+  expect(await open()).toBe("title");
+  const { headers } = await app.request("/api/auth/guest", {
+    method: "POST",
+    headers: { origin: "http://localhost" },
+  });
+  const cookie = headers.get("set-cookie")?.split(";")[0] ?? "";
+  expect(await open(cookie)).toBe("/home");
+  // Coming by here keeps them signed in, as anything else they do.
+  const renewed = async () =>
+    (await title.request("/", { headers: { cookie } })).headers.has("set-cookie");
+  expect(await renewed()).toBe(false);
+  await db
+    .updateTable("sessions")
+    .set({ expires_at: new Date(Date.now() + 9 * 86_400_000) })
+    .execute();
+  expect(await renewed()).toBe(true);
+  expect(await renewed()).toBe(false);
+  // As that of a guest who has been away for so long that they were forgotten.
+  await db.deleteFrom("sessions").execute();
+  expect(await open(cookie)).toBe("title");
 });

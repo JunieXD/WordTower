@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { redirect, useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
@@ -8,19 +8,27 @@ import { Button, ButtonLink } from "../components/ui.tsx";
 import { knownMe, setMe } from "../session.ts";
 import { Outside } from "../world/outside.tsx";
 
-export async function clientLoader() {
-  // Offline there is still this page to see.
-  if (await knownMe().catch(() => null)) throw redirect("/home");
-  return null;
-}
-
-// The title screen.
+// The title screen. It is built ahead of time (react-router.config.ts), so nothing in it may wait for
+// who someone is.
 export default function Landing() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  // Whether they are signed in, and so on their way to the home page. The server has sent on most of
+  // them already (server/modules/auth/routes.ts).
+  const known = useRef<Promise<boolean>>(null);
+  useEffect(() => {
+    async function goOn() {
+      // Offline there is still this page to see.
+      const me = await knownMe().catch(() => null);
+      if (me) await navigate("/home", { replace: true });
+      return me !== null;
+    }
+    known.current ??= goOn();
+  }, [navigate]);
 
   async function start() {
     setBusy(true);
+    if (await known.current) return;
     try {
       setMe(await ask(api.auth.guest.$post()));
       await navigate("/library?first=1");

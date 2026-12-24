@@ -25,5 +25,5 @@ test.skipIf(!existsSync(PAGES))("the built pages", async () => {
   const again = await app.request("/home", { headers: { "if-none-match": etag } });
   expect(again.status).toBe(304);
   expect((await app.request("/assets/gone-1234.js")).status).toBe(404);
-  expect((await app.request("/")).headers.get("link")).toContain("landing-main");
+  expect((await app.request("/")).headers.get("link")).toMatch(/\/assets\/landing-[\w-]+\.js>/);
 });

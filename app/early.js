@@ -19,6 +19,19 @@ for (const path of ["/api/me", ...(more ?? [])]) {
     .finally(() => clearTimeout(timer));
 }
 
+// The title screen shows before its buttons work. One that is pressed till then is pressed again
+// once they do, and only then: half-way there React would swallow it.
+addEventListener(
+  "click",
+  (event) => {
+    const button = window.early && event.target.closest("button");
+    if (!button) return;
+    window.pressed = button;
+    event.stopPropagation();
+  },
+  true,
+);
+
 // Without one of its scripts, lost on the way, the page would stay at its three dots for good. Opens
 // it again, three times at most.
 let lost = false;

@@ -1,11 +1,12 @@
 @import "tailwindcss" source("../app");
 
 /* Cut to what is used by scripts/cut-font.py. The first has all that is common; the browser gets
-   the others when a character isn't in the one before. */
+   the others when a character isn't in the one before. The first is waited for, a moment on a slow
+   network: letters of another kind that turn into these look like a mistake. */
 @font-face {
   font-family: "Tower";
   src: url("./assets/font/tower.woff2") format("woff2");
-  font-display: swap;
+  font-display: block;
 }
 @font-face {
   font-family: "Tower 2";

@@ -321,6 +321,23 @@ test("the ranking of today is asked for when they come to it", async ({ page }) 
   await expect(page.getByRole("link", { name: "开始挑战" })).toBeVisible();
 });
 
+test("the title page is there before its scripts, and what is pressed isn't lost", async ({
+  page,
+}) => {
+  const { promise: soon, resolve: go } = Promise.withResolvers<void>();
+  await page.route("**/assets/*.js", async (route) => {
+    await soon;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  await page.getByRole("button", { name: "先玩一局" }).click();
+  go();
+  await expect(page.getByRole("heading", { name: "先选一个要背的词库" })).toBeVisible();
+  // Whoever has been here goes straight on.
+  await page.goto("/");
+  await expect(page).toHaveURL("/home");
+});
+
 // Something does go wrong behind the scenes here.
 base("a script lost on the way doesn't leave the page hanging", async ({ page }) => {
   let lost = 0;
@@ -328,8 +345,8 @@ base("a script lost on the way doesn't leave the page hanging", async ({ page })
     if (lost++ === 0) await route.abort();
     else await route.continue();
   });
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: "先玩一局" })).toBeVisible();
+  await page.goto("/login");
+  await expect(page.getByLabel("用户名")).toBeVisible();
   expect(lost).toBe(2);
 });
 

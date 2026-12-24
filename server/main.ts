@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
+import { skipTitle } from "./modules/auth/routes.ts";
 import { clearSessions } from "./modules/auth/service.ts";
 import { db } from "./platform/db.ts";
 import { env } from "./platform/env.ts";
@@ -10,7 +11,7 @@ import { every } from "./platform/schedule.ts";
 import { PAGES, servePages } from "./platform/static.ts";
 
 await migrate();
-if (existsSync(PAGES)) app.get("*", await servePages());
+if (existsSync(PAGES)) app.get("/", skipTitle).get("*", await servePages());
 else log("warn", "No built pages: serving only the API");
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) =>

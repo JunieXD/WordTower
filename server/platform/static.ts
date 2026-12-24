@@ -116,18 +116,26 @@ function securityPolicy(html: string) {
 
 export async function servePages(): Promise<Handler> {
   const files = await readFiles();
-  const page = files.get("/index.html");
-  if (!page) throw new Error("build/client/index.html is missing");
-  const policy = securityPolicy(page.plain.toString());
-  const links = linksOf(files, page.plain.toString());
+  function page(name: string) {
+    const file = files.get(name);
+    if (!file) throw new Error(`build/client${name} is missing`);
+    files.delete(name);
+    return { ...file, policy: securityPolicy(file.plain.toString()) };
+  }
+  // The title screen as it looks, and what all the others start as, which find out themselves which
+  // of them they are.
+  const title = page("/index.html");
+  const start = page("/__spa-fallback.html");
+  const links = linksOf(files, start.plain.toString());
   const https = env.PUBLIC_URL.startsWith("https:");
 
   return (c) => {
     const path = c.req.path;
-    const found = files.get(path);
-    // A page of the app, which finds out itself which; anything that looks like a file is missing.
-    if (!found && extname(path) !== "") return c.text("Not found", 404);
-    const file = found ?? page;
+    const asset = files.get(path);
+    // Anything else that looks like a file is missing.
+    if (!asset && extname(path) !== "") return c.text("Not found", 404);
+    const shown = path === "/" ? title : start;
+    const file = asset ?? shown;
 
     c.header("Content-Type", file.type);
     c.header("ETag", file.etag);
@@ -139,8 +147,8 @@ export async function servePages(): Promise<Handler> {
       path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
     );
     if (https) c.header("Strict-Transport-Security", "max-age=31536000");
-    if (file.type.startsWith("text/html")) {
-      c.header("Content-Security-Policy", policy);
+    if (!asset) {
+      c.header("Content-Security-Policy", shown.policy);
       c.header("Referrer-Policy", "strict-origin-when-cross-origin");
       const link = links.find(({ pattern }) => pattern.test(path))?.link;
       if (link) c.header("Link", link);

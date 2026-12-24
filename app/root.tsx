@@ -93,14 +93,19 @@ function Going() {
   );
 }
 
+// The page shows, be it with an error, which ends what app/early.js does. What nobody had a use for
+// till now would be old by the time someone has.
+function isUp() {
+  delete window.early;
+  keep("opened-again", null, "sessionStorage");
+  const { pressed } = window;
+  delete window.pressed;
+  pressed?.click();
+}
+
 export default function App() {
   useEffect(reportAll, []);
-  useEffect(() => {
-    // The page is up, which ends what app/early.js does. What nobody had a use for till now would be
-    // old by the time someone has.
-    delete window.early;
-    keep("opened-again", null, "sessionStorage");
-  }, []);
+  useEffect(isUp, []);
   useEffect(() => {
     if (location.host !== ANALYTICS.host) return;
     const script = document.createElement("script");
@@ -132,6 +137,7 @@ function explain(error: unknown) {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  useEffect(isUp, []);
   useEffect(() => {
     if (!isRouteErrorResponse(error)) report(error);
   }, [error]);

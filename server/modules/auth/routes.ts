@@ -24,13 +24,25 @@ function remember(c: Context, token: string) {
   });
 }
 
-// Finds out who is asking, for every request to the API.
-export const whoAsks = createMiddleware<Env>(async (c, next) => {
+// Who the cookie says a request comes from. A session in use lasts, and its cookie with it.
+async function askerOf(c: Context) {
   const token = getCookie(c, COOKIE);
   const session = token ? await auth.viewerOf(token) : null;
-  c.set("asker", session?.viewer ?? null);
   if (token && session?.renewed) remember(c, token);
+  return session?.viewer ?? null;
+}
+
+// Finds out who is asking, for every request to the API.
+export const whoAsks = createMiddleware<Env>(async (c, next) => {
+  c.set("asker", await askerOf(c));
   await next();
+});
+
+// Whoever is signed in has no use for the title screen.
+export const skipTitle = createMiddleware(async (c, next) => {
+  if (await askerOf(c)) return c.redirect("/home");
+  await next();
+  return undefined;
 });
 
 const Password = z.string().min(6, "密码至少 6 位").max(100, "密码太长了");
