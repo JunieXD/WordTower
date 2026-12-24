@@ -1,4 +1,4 @@
-// Something the person asking can do something about. The error handler in app.ts turns it into
+// Something the person asking can do something about. The error handler in http.ts turns it into
 // `{ error: { code, message } }`.
 export class AppError extends Error {
   readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 503;

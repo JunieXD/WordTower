@@ -1,10 +1,11 @@
-// Fills the database with the dictionary, the built-in libraries and the question bank, from
-// data/words.jsonl and data/bank/. Run again, it adds what is new. Questions the bank no longer has
-// aren't asked any more, unless it has them again; those who had them still find them in their
-// history.
+// Makes the database say what the dictionary and the question bank say, data/words.jsonl and
+// data/bank/. Run again, it adds what is new and takes back what is gone. Questions the bank no
+// longer has aren't asked any more, unless it has them again; those who had them still find them in
+// their history.
 import { existsSync, readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { z } from "zod";
+import { hasQuestion } from "../server/modules/libraries/service.ts";
 import { REPORTS_TO_RETIRE } from "../server/modules/questions/feedback.ts";
 import { db, type Executor } from "../server/platform/db.ts";
 import { migrate } from "../server/platform/migrate.ts";
@@ -22,21 +23,10 @@ const LIBRARIES = [
   ["gre", "GRE"],
 ] as const;
 
-// Has questions asked no more, or again. What people have reported stays as it is
-// (server/modules/questions/feedback.ts).
-async function turn(trx: Executor, ids: number[], retired: boolean) {
-  const { rows } = await sql<{ question_id: number }>`
-    UPDATE question_words qw SET retired = ${retired}
-    WHERE qw.question_id = ANY (${ids}::int[]) AND qw.retired <> ${retired}
-      AND (SELECT count(report) FROM question_feedback f WHERE f.question_id = qw.question_id)
-        < ${REPORTS_TO_RETIRE}
-    RETURNING qw.question_id`.execute(trx);
-  return new Set(rows.map((row) => row.question_id)).size;
-}
-
-await migrate();
 const rows = readWords();
-await db.transaction().execute(async (trx) => {
+type IdOf = (text: string) => number;
+
+async function putWords(trx: Executor): Promise<IdOf> {
   for (let i = 0; i < rows.length; i += 2000) {
     const part = rows.slice(i, i + 2000);
     await trx
@@ -60,35 +50,39 @@ await db.transaction().execute(async (trx) => {
       )
       .execute();
   }
-  const ids = new Map(
-    (await trx.selectFrom("words").select(["id", "text"]).execute()).map((w) => [w.text, w.id]),
-  );
-  const idOf = (text: string) => ids.get(text) ?? 0;
+  const words = await trx.selectFrom("words").select(["id", "text"]).execute();
+  const ids = new Map(words.map(({ id, text }) => [text, id]));
+  return (text) => ids.get(text) ?? 0;
+}
 
+async function putForms(trx: Executor, idOf: IdOf) {
   const forms = rows.flatMap((row) =>
-    row.forms.map((form) => ({ form: form.toLowerCase(), word_id: idOf(row.text) })),
+    row.forms.map((form) => ({ form: form.toLowerCase(), word: idOf(row.text) })),
   );
-  for (let i = 0; i < forms.length; i += 10_000) {
-    await trx
-      .insertInto("word_forms")
-      .values(forms.slice(i, i + 10_000))
-      .onConflict((oc) => oc.doNothing())
-      .execute();
-  }
+  const all = sql`unnest(${forms.map(({ form }) => form)}::text[],
+    ${forms.map(({ word }) => word)}::int[]) AS f(form, word_id)`;
+  await sql`DELETE FROM word_forms w WHERE NOT EXISTS (
+    SELECT 1 FROM ${all} WHERE f.form = w.form AND f.word_id = w.word_id)`.execute(trx);
+  await sql`INSERT INTO word_forms (form, word_id)
+    SELECT form, word_id FROM ${all} ON CONFLICT DO NOTHING`.execute(trx);
+  return forms.length;
+}
 
-  for (const [tag, name] of LIBRARIES) {
-    const { id } = await trx
-      .insertInto("libraries")
-      .values({ tag, name })
-      .onConflict((oc) => oc.column("tag").doUpdateSet({ name }))
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    const words = rows.filter((row) => row.tags.includes(tag)).map((row) => idOf(row.text));
-    await sql`INSERT INTO library_words (library_id, word_id)
-      SELECT ${id}, unnest(${words}::int[]) ON CONFLICT DO NOTHING`.execute(trx);
-  }
+// Has questions asked no more, or again. What people have reported stays as it is
+// (server/modules/questions/feedback.ts).
+async function turn(trx: Executor, ids: number[], retired: boolean) {
+  const { rows: turned } = await sql<{ question_id: number }>`
+    UPDATE question_words qw SET retired = ${retired}
+    WHERE qw.question_id = ANY (${ids}::int[]) AND qw.retired <> ${retired}
+      AND (SELECT count(report) FROM question_feedback f WHERE f.question_id = qw.question_id)
+        < ${REPORTS_TO_RETIRE}
+    RETURNING qw.question_id`.execute(trx);
+  return new Set(turned.map((row) => row.question_id)).size;
+}
 
-  const Kept = Question.and(z.object({ words: z.array(z.string()) }));
+const Kept = Question.and(z.object({ words: z.array(z.string()) }));
+
+async function putQuestions(trx: Executor, idOf: IdOf) {
   // PostgreSQL writes jsonb its own way, so what is compared is what it makes of each.
   const { rows: there } = await sql<{ id: number; type: string; content: string }>`
     SELECT id, type, content::text AS content FROM questions`.execute(trx);
@@ -157,8 +151,37 @@ await db.transaction().execute(async (trx) => {
     gone += await turn(trx, idsOf(false), true);
     back += await turn(trx, idsOf(true), false);
   }
+  return { added, back, gone };
+}
+
+// The built-in ones, without the words there is nothing to ask about: someone can learn all of a
+// library.
+async function putLibraries(trx: Executor, idOf: IdOf) {
+  for (const [tag, name] of LIBRARIES) {
+    const { id } = await trx
+      .insertInto("libraries")
+      .values({ tag, name })
+      .onConflict((oc) => oc.column("tag").doUpdateSet({ name }))
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const words = rows.filter((row) => row.tags.includes(tag)).map((row) => idOf(row.text));
+    const wanted = sql`SELECT w.id FROM words w
+      WHERE w.id = ANY (${words}::int[]) AND ${hasQuestion(sql`w.id`)}`;
+    await sql`DELETE FROM library_words
+      WHERE library_id = ${id} AND word_id NOT IN (${wanted})`.execute(trx);
+    await sql`INSERT INTO library_words (library_id, word_id)
+      SELECT ${id}, wanted.id FROM (${wanted}) wanted ON CONFLICT DO NOTHING`.execute(trx);
+  }
+}
+
+await migrate();
+await db.transaction().execute(async (trx) => {
+  const idOf = await putWords(trx);
+  const forms = await putForms(trx, idOf);
+  const { added, back, gone } = await putQuestions(trx, idOf);
+  await putLibraries(trx, idOf);
   console.log(
-    `${rows.length} 个词，${forms.length} 个变形，新增 ${added} 道题，恢复 ${back} 道，不再出 ${gone} 道`,
+    `${rows.length} 个词，${forms} 个变形，新增 ${added} 道题，恢复 ${back} 道，不再出 ${gone} 道`,
   );
 });
 await sql`ANALYZE`.execute(db);

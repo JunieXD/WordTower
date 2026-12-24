@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Entry } from "../server/modules/questions/words.ts";
+import type { Entry } from "./lexicon.ts";
 import { ask } from "./model.ts";
 
 // What the model is asked to write. What comes back is only a draft: check.ts decides what is kept.

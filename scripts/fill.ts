@@ -5,10 +5,9 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import { LlmError } from "../server/platform/llm.ts";
-import { worthAsking } from "../server/modules/questions/words.ts";
 import { ContextGuess } from "../shared/schemas.ts";
 import { type Checked, checkCloze, checkContext, checkTranslation } from "./check.ts";
-import { entryOf, hardWordsIn, readWords, type WordRow } from "./lexicon.ts";
+import { entryOf, hardWordsIn, readWords, type WordRow, worthAsking } from "./lexicon.ts";
 import { spent } from "./model.ts";
 import { writeCloze, writeContexts, writePairs } from "./write.ts";
 
@@ -38,7 +37,7 @@ const hardWords = hardWordsIn(rows);
 const wanted = rows.filter(
   (row) =>
     row.tags.length > 0 &&
-    worthAsking(row.meaning, row.rank) &&
+    worthAsking(row) &&
     (scope === "all" || row.tags.some((tag) => CORE.includes(tag))),
 );
 

@@ -52,7 +52,7 @@ const RAREST = 40_000;
 
 // The word to ask about: a new one from any of their libraries or one that is due, and when there
 // are neither the one due soonest. Never one from the last few questions.
-async function nextWord(trx: Executor, userId: number, newFirst: boolean, random: () => number) {
+async function nextWord(trx: Executor, userId: number, newFirst: boolean) {
   const { rows: recent } = await sql<{ word_id: number }>`
     SELECT qw.word_id FROM (
       SELECT question_id FROM answers WHERE user_id = ${userId} ORDER BY answered_at DESC LIMIT 4
@@ -69,7 +69,7 @@ async function nextWord(trx: Executor, userId: number, newFirst: boolean, random
       AND ${isLearned(userId, "uw.word_id")} AND ${askable("uw.word_id")}
     ORDER BY ${order} LIMIT 1`;
   // From a random place in the library on, and round to it again.
-  const place = random();
+  const place = Math.random();
   const unmet = (where: ReturnType<typeof sql>) => sql`
     SELECT lw.word_id FROM library_words lw
     WHERE lw.library_id = ul.library_id AND ${where} AND ${askable("lw.word_id")}
@@ -118,7 +118,6 @@ export async function nextQuestion(
   trx: Executor,
   userId: number,
   translate: boolean,
-  random: () => number,
 ): Promise<number | null> {
   const { rows } = await sql<{ met: number; due: number }>`SELECT
     (SELECT count(*) FROM (
@@ -128,17 +127,17 @@ export async function nextQuestion(
         AND ${isLearned(userId, "uw.word_id")} LIMIT 60) d) AS due`.execute(trx);
   const { met, due } = rows[0] ?? { met: 0, due: 0 };
 
-  const somethingNew = random() < newShare(due);
-  if (somethingNew && met >= WORDS_BEFORE_CLOZE && random() < CLOZE_SHARE) {
+  const somethingNew = Math.random() < newShare(due);
+  if (somethingNew && met >= WORDS_BEFORE_CLOZE && Math.random() < CLOZE_SHARE) {
     const cloze = await first(clozeFor(userId), trx);
     if (cloze !== null) return cloze;
   }
-  const word = await nextWord(trx, userId, somethingNew, random);
+  const word = await nextWord(trx, userId, somethingNew);
   if (!word) return null;
   if (
     translate &&
     (word.stability ?? 0) >= DAYS_BEFORE_TRANSLATION &&
-    random() < TRANSLATION_SHARE
+    Math.random() < TRANSLATION_SHARE
   ) {
     const translation = await first(questionOf(userId, "translation", word.word_id), trx);
     if (translation !== null) return translation;
@@ -172,7 +171,6 @@ export async function dailyQuestion(
   day: string,
   floor: number,
   no: number,
-  random: () => number,
 ): Promise<number | null> {
   const chosen = () =>
     trx
@@ -188,7 +186,7 @@ export async function dailyQuestion(
   // About words the day hasn't asked about, as near as can be to how rare they should be; and a
   // story about a word's most common meaning, as nobody knows how rare the others are.
   const wanted = rarityAt(floor);
-  const types = random() < DAILY_CLOZE_SHARE ? ["cloze", "context"] : ["context"];
+  const types = Math.random() < DAILY_CLOZE_SHARE ? ["cloze", "context"] : ["context"];
   for (const type of types) {
     const question = await first(
       sql`
@@ -212,7 +210,7 @@ export async function dailyQuestion(
       .onConflict((oc) => oc.doNothing())
       .execute();
     // Someone else may have been a moment faster: here, or with this question somewhere else.
-    return (await chosen())?.question_id ?? dailyQuestion(trx, day, floor, no, random);
+    return (await chosen())?.question_id ?? dailyQuestion(trx, day, floor, no);
   }
   return null;
 }

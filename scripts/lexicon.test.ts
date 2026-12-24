@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { phonetic } from "./lexicon.ts";
+import { markWord, phonetic } from "./lexicon.ts";
 
 test.each([
   ["prә'feʃәnl", "prəˈfeʃənl"],
@@ -35,4 +35,19 @@ test.each([
 test("what can't be made out isn't shown", () => {
   expect(phonetic("-fitʃә")).toBe("");
   expect(phonetic("")).toBe("");
+});
+
+test("a word is found in all its forms", () => {
+  const find = { text: "find", forms: ["found"] };
+  expect(markWord("She found it. He finds them.", find)).toBe(
+    "She [[found]] it. He [[finds]] them.",
+  );
+  expect(markWord("The dog's tail", { text: "dog", forms: [] })).toBe("The [[dog]]'s tail");
+  expect(markWord("Nothing here", find)).toBeNull();
+});
+
+test("marks the writer put in the wrong place are put right", () => {
+  expect(markWord("[[The old]] map was found", { text: "map", forms: [] })).toBe(
+    "The old [[map]] was found",
+  );
 });

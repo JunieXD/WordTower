@@ -9,7 +9,7 @@ pnpm run deploy           # 发布最近一次提交
 pnpm run deploy --seed    # 同时把 data/ 里的词典和题库写进去，删掉的题不再出
 ```
 
-`scripts/deploy.sh` 在本机跑完检查和构建，把成品传到服务器打成镜像，备份数据库（留最近 5 份），然后切换。新版本 60 秒内没有起来就自动换回上一个。切换时有两三秒打不开。
+`scripts/deploy.sh` 在本机跑完检查和构建，把成品传到服务器打成镜像，备份数据库（留最近 5 份），然后切换。新版本 60 秒内没有起来就自动换回上一个。切换时有两三秒打不开。题库在切换之前写进去，上一个版本也能用；换回上一个版本时题库不退回。
 
 服务器地址和目录写在本机的 `.env` 里：`DEPLOY_HOST`、`DEPLOY_DIR`。
 
@@ -23,7 +23,7 @@ pnpm run deploy --seed    # 同时把 data/ 里的词典和题库写进去，删
 ## 看用量
 
 ```bash
-docker exec wordtower node scripts/stats.ts   # 在服务器上：最近七天的人数、答题数、模型花费，报错的和评分低的题，和大家提的意见
+docker exec wordtower node scripts/stats.ts   # 在服务器上：最近七天的人数、答题数、模型花费，新来的人留下来没有，报错的和评分低的题，大家提的意见
 ```
 
 防滥用的线都在 `shared/limits.ts`：不注册能玩多少题，注册后一天能答多少题、让模型批改多少句。模型一天总共能花多少 credits 由服务器 `.env` 里的 `MODEL_CREDITS_A_DAY` 决定，花完当天就不再出翻译题，别的照常。

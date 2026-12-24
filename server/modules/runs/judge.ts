@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { z } from "zod";
 import { markedWords, unmarked, wordAt } from "../../../shared/question.ts";
-import type { Answer, Given, Question, Translation } from "../../../shared/schemas.ts";
+import type { Answer, Given, Translation } from "../../../shared/schemas.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
@@ -9,18 +9,9 @@ import { chat, LlmError } from "../../platform/llm.ts";
 import { mayTranslate, spent } from "../limits/service.ts";
 import type { Recall } from "../memory/service.ts";
 import { formsOf, tokens } from "../questions/words.ts";
+import type { AskedWord, Kept } from "./question.ts";
 
-type AskedWord = {
-  id: number;
-  text: string;
-  phonetic: string;
-  meaning: string;
-  forms: string[];
-};
-// A question as it is kept, with the words it is about.
-export type Kept = Question & { id: number; words: AskedWord[] };
-
-export type Verdict = {
+type Verdict = {
   correct: boolean;
   given: Given;
   // Word by word, for what is remembered of each.
@@ -119,7 +110,7 @@ async function askTeacher(
   return { correct, wordRight, score: shown, comment: said, better };
 }
 
-export async function judge(
+async function judge(
   viewer: Viewer,
   question: Kept,
   answer: Answer,
@@ -154,4 +145,16 @@ export async function judge(
   }
 
   throw new AppError(400, "invalid_request", "答案和题目的类型对不上");
+}
+
+// The answers being marked. One that is sent several times is marked once.
+const marking = new Map<string, Promise<Verdict>>();
+
+export function judgeOnce(key: string, ...args: Parameters<typeof judge>) {
+  let verdict = marking.get(key);
+  if (!verdict) {
+    verdict = judge(...args).finally(() => marking.delete(key));
+    marking.set(key, verdict);
+  }
+  return verdict;
 }

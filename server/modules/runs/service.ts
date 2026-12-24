@@ -1,5 +1,4 @@
 import { type Selectable, sql } from "kysely";
-import { jsonArrayFrom } from "kysely/helpers/postgres";
 import { DatabaseError } from "pg";
 import { z } from "zod";
 import type { Runs } from "../../../db/types.ts";
@@ -7,7 +6,6 @@ import {
   EVEN,
   EXP,
   FEWEST_WORDS,
-  type Fighter,
   fighterOf,
   NO_LUCK,
   resolve,
@@ -15,14 +13,8 @@ import {
 } from "../../../shared/battle.ts";
 import { dayOf } from "../../../shared/day.ts";
 import { LEVEL_COINS, levelOf } from "../../../shared/level.ts";
-import { markedWords } from "../../../shared/question.ts";
-import {
-  type AnswerResult,
-  type AskedQuestion,
-  type RunView,
-  solutionOf,
-} from "../../../shared/run.ts";
-import { type Answer, BattleEvent, Given, Question } from "../../../shared/schemas.ts";
+import { type AnswerResult, type RunView, solutionOf } from "../../../shared/run.ts";
+import { type Answer, BattleEvent, Given } from "../../../shared/schemas.ts";
 import { db, type Executor } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
@@ -31,93 +23,17 @@ import { log } from "../../platform/log.ts";
 import { mayTranslate, stopFor, stopped } from "../limits/service.ts";
 import { moveReach, remember } from "../memory/service.ts";
 import { dailyQuestion, metQuestion, nextQuestion } from "../questions/select.ts";
-import { judge, type Kept, type Verdict } from "./judge.ts";
+import { judgeOnce } from "./judge.ts";
+import { asked, questionById } from "./question.ts";
 
 type Run = Selectable<Runs>;
 
-// Chance, kept in one place so a test can take it out.
-const { random } = Math;
-
-function shuffled<T>(list: T[]) {
-  const items = [...list];
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    const [a, b] = [items[i], items[j]];
-    if (a !== undefined && b !== undefined) [items[i], items[j]] = [b, a];
-  }
-  return items;
-}
-
-async function questionById(executor: Executor, id: number): Promise<Kept> {
-  const question = await executor
-    .selectFrom("questions as q")
-    .select((eb) => [
-      "q.type",
-      "q.content",
-      jsonArrayFrom(
-        eb
-          .selectFrom("question_words as qw")
-          .innerJoin("words as w", "w.id", "qw.word_id")
-          .select((w) => [
-            "w.id",
-            "w.text",
-            "w.phonetic",
-            "w.meaning",
-            w
-              .selectFrom("word_forms as f")
-              .select(({ fn }) =>
-                fn.coalesce(fn.jsonAgg("f.form"), sql<string[]>`'[]'`).as("forms"),
-              )
-              .whereRef("f.word_id", "=", "w.id")
-              .as("forms"),
-          ])
-          .whereRef("qw.question_id", "=", "q.id")
-          .orderBy("w.id"),
-      ).as("words"),
-    ])
-    .where("q.id", "=", id)
-    .executeTakeFirstOrThrow();
-  return {
-    ...Question.parse(question),
-    id,
-    words: question.words.map((word) => ({ ...word, forms: word.forms ?? [] })),
-  };
-}
-
-function asked(question: Kept): AskedQuestion {
-  const { id, words } = question;
-  const { text: word = "", phonetic = "" } = words[0] ?? {};
-  switch (question.type) {
-    case "context": {
-      const { story, meaning, distractors } = question.content;
-      const options = shuffled([meaning, ...distractors]);
-      return { id, type: "context", word, phonetic, story, options };
-    }
-    case "cloze": {
-      const { text } = question.content;
-      let n = 0;
-      const blanked = text.replace(/\[\[.+?\]\]/g, () => `[[${++n}]]`);
-      return { id, type: "cloze", text: blanked, options: shuffled(markedWords(text)) };
-    }
-    case "translation":
-      return { id, type: "translation", word, phonetic, zh: question.content.zh };
-  }
-}
-
-async function fighterFor(
-  executor: Executor,
-  userId: number,
-  daily: boolean,
-  lock = false,
-): Promise<Fighter> {
-  const levels = await executor
+// How strong someone is, and how much they have learned.
+const strengthOf = (executor: Executor, userId: number) =>
+  executor
     .selectFrom("users")
-    .select(["hp_level as hp", "attack_level as attack", "crit_level as crit"])
-    .where("id", "=", userId)
-    .$if(lock, (qb) => qb.forUpdate())
-    .executeTakeFirstOrThrow();
-  return daily ? EVEN : fighterOf(levels);
-}
+    .select(["exp", "hp_level as hp", "attack_level as attack", "crit_level as crit"])
+    .where("id", "=", userId);
 
 async function isRecord({ id, user_id, floor }: Run) {
   const { rows } = await sql<{ beaten: boolean }>`SELECT EXISTS (
@@ -127,20 +43,22 @@ async function isRecord({ id, user_id, floor }: Run) {
 }
 
 async function viewOf(run: Run, viewer: Viewer): Promise<RunView> {
+  const daily = run.day !== null;
   const ended = run.ended_at !== null;
   const stop = ended ? null : await stopFor(viewer);
-  const [fighter, question, record] = await Promise.all([
-    fighterFor(db, viewer.id, run.day !== null),
+  const [strength, question, record] = await Promise.all([
+    strengthOf(db, viewer.id).executeTakeFirstOrThrow(),
     ended || stop ? null : questionById(db, run.question_id),
-    ended && run.day === null && isRecord(run),
+    ended && !daily && isRecord(run),
   ]);
+  const { maxHp, attack } = daily ? EVEN : fighterOf(strength);
   return {
     id: run.id,
     day: run.day,
     floor: run.floor,
     hp: run.hp,
-    maxHp: fighter.maxHp,
-    attack: fighter.attack,
+    maxHp,
+    attack,
     enemyHp: run.enemy_hp,
     enemyMaxHp: run.enemy_max_hp,
     enemyAttack: run.enemy_attack,
@@ -163,13 +81,11 @@ function questionFor(
   no: number,
   translate: boolean,
 ) {
-  return day === null
-    ? nextQuestion(trx, userId, translate, random)
-    : dailyQuestion(trx, day, floor, no, random);
+  return day === null ? nextQuestion(trx, userId, translate) : dailyQuestion(trx, day, floor, no);
 }
 
-async function openRun(executor: Executor, userId: number, day: string | null) {
-  const query = executor.selectFrom("runs").selectAll().where("user_id", "=", userId);
+async function openRun(userId: number, day: string | null) {
+  const query = db.selectFrom("runs").selectAll().where("user_id", "=", userId);
   return day === null
     ? query.where("day", "is", null).where("ended_at", "is", null).executeTakeFirst()
     : query.where("day", "=", day).executeTakeFirst();
@@ -204,7 +120,7 @@ export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
     throw new AppError(403, "account_needed", "注册后就能参加每日挑战，进度都在");
   }
   const day = daily ? dayOf(new Date()) : null;
-  const open = await openRun(db, userId, day);
+  const open = await openRun(userId, day);
   if (open?.ended_at) throw new AppError(409, "day_done", "今天的每日挑战已经结束，明天再来");
   if (open) return viewOf(open, viewer);
 
@@ -215,8 +131,9 @@ export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
   const translate = !daily && (await mayTranslate(viewer));
   try {
     const run = await db.transaction().execute(async (trx) => {
-      const fighter = await fighterFor(trx, userId, daily, true);
-      const start = startOf(fighter, daily ? NO_LUCK : random);
+      // Health that is bought meanwhile (auth/profile.ts) waits, and is added to this run.
+      const strength = await strengthOf(trx, userId).forUpdate().executeTakeFirstOrThrow();
+      const start = daily ? startOf(EVEN, NO_LUCK) : startOf(fighterOf(strength), Math.random);
       const question_id = await questionFor(trx, userId, day, 1, 1, translate);
       if (question_id === null) throw new Error("There are words but no question");
       return trx
@@ -238,7 +155,7 @@ export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
     // Started twice at once: both go on with the one that made it.
     if (!(error instanceof DatabaseError) || !error.constraint?.startsWith("runs_one_"))
       throw error;
-    const run = await openRun(db, userId, day);
+    const run = await openRun(userId, day);
     if (!run) throw error;
     return viewOf(run, viewer);
   }
@@ -282,7 +199,7 @@ async function sameAgain(run: Run, no: number, viewer: Viewer): Promise<AnswerRe
 // The model can't mark this one now. Nobody has to wait for it: another question takes its place.
 async function askOther(run: Run): Promise<never> {
   const other =
-    (await nextQuestion(db, run.user_id, false, random)) ?? (await metQuestion(db, run.user_id));
+    (await nextQuestion(db, run.user_id, false)) ?? (await metQuestion(db, run.user_id));
   if (other !== null) {
     await db
       .updateTable("runs")
@@ -293,19 +210,6 @@ async function askOther(run: Run): Promise<never> {
       .execute();
   }
   throw new AppError(503, "question_replaced", "批改的老师忙不过来，这题不算，换一道");
-}
-
-// The answers being marked, by run and question. One that is sent several times is marked once.
-const marking = new Map<string, Promise<Verdict>>();
-
-function judgeOnce(run: Run, ...args: Parameters<typeof judge>) {
-  const key = `${run.id} ${run.question_no} ${run.question_id}`;
-  let verdict = marking.get(key);
-  if (!verdict) {
-    verdict = judge(...args).finally(() => marking.delete(key));
-    marking.set(key, verdict);
-  }
-  return verdict;
 }
 
 // Answers question `no` of the run, `ms` after seeing it.
@@ -328,7 +232,13 @@ export async function answer(
 
   const question = await questionById(db, before.question_id);
   // Outside the transaction: marking a translation asks the model.
-  const verdict = await judgeOnce(before, viewer, question, given, ms).catch((error: unknown) => {
+  const verdict = await judgeOnce(
+    `${runId} ${no} ${question.id}`,
+    viewer,
+    question,
+    given,
+    ms,
+  ).catch((error: unknown) => {
     if (!(error instanceof LlmError)) throw error;
     log("warn", "Translation not marked", { error });
     return askOther(before);
@@ -336,14 +246,14 @@ export async function answer(
   const translate = !daily && (await mayTranslate(viewer));
 
   const now = new Date();
-  const luck = daily ? NO_LUCK : random;
   const done = await db.transaction().execute(async (trx) => {
     // The person before the run, as when they buy strength (auth/profile.ts): the other way round
     // the two could each wait for the other.
-    const fighter = await fighterFor(trx, userId, daily, true);
+    const strength = await strengthOf(trx, userId).forUpdate().executeTakeFirstOrThrow();
     const run = await ownRun(trx, userId, runId, true);
     // Answered in another tab in the meantime, or given another question.
     if (run.ended_at || run.question_no !== no || run.question_id !== question.id) return null;
+
     const { after, events } = resolve(
       {
         floor: run.floor,
@@ -353,14 +263,15 @@ export async function answer(
         enemyAttack: run.enemy_attack,
       },
       verdict.correct,
-      fighter,
-      luck,
+      daily ? EVEN : fighterOf(strength),
+      daily ? NO_LUCK : Math.random,
     );
-
     const exp = verdict.correct ? EXP[question.type] : 0;
-    let coins = 0;
-    for (const event of events) if (event.type === "enemy_falls") ({ coins } = event);
-    const user = await trx
+    const { level } = levelOf(strength.exp + exp);
+    if (level > levelOf(strength.exp).level)
+      events.push({ type: "level_up", level, coins: LEVEL_COINS });
+    const coins = events.reduce((sum, event) => sum + ("coins" in event ? event.coins : 0), 0);
+    await trx
       .updateTable("users")
       .set((eb) => ({
         exp: eb("exp", "+", exp),
@@ -370,18 +281,7 @@ export async function answer(
         }),
       }))
       .where("id", "=", userId)
-      .returning("exp")
-      .executeTakeFirstOrThrow();
-    const { level } = levelOf(user.exp);
-    if (level > levelOf(user.exp - exp).level) {
-      events.push({ type: "level_up", level, coins: LEVEL_COINS });
-      coins += LEVEL_COINS;
-      await trx
-        .updateTable("users")
-        .set((eb) => ({ coins: eb("coins", "+", LEVEL_COINS) }))
-        .where("id", "=", userId)
-        .execute();
-    }
+      .execute();
 
     await trx
       .insertInto("answers")

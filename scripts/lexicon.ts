@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { type Entry, formsOf } from "../server/modules/questions/words.ts";
+import { formsOf } from "../server/modules/questions/words.ts";
 
 const Row = z.object({
   text: z.string(),
@@ -82,8 +82,38 @@ export function phonetic(raw: string) {
 export const isEasy = (row: Pick<WordRow, "tags">) =>
   row.tags.includes("zk") || row.tags.includes("gk");
 
+// Too plain for a story of their own: whoever can read one knows them.
+const PLAIN = new Set(
+  `a an the and or but if so as at by for from in into of on to with than I me my you your yours he
+  him his she her hers it its we us our ours they them their myself yourself himself herself itself
+  ourselves themselves oneself this that these those here there who what when where be do have can
+  could would should shall not no yes oh ah ha hi hey hello bye goodbye goodby mm OK one two three
+  four five six seven eight nine ten some any many all other now then out up something anything
+  everything someone everybody anyone after before because`.split(/\s+/),
+);
+export const worthAsking = ({ text }: Pick<WordRow, "text">) => !PLAIN.has(text);
+
+// A word as the writer and the checks need it.
+export type Entry = Pick<WordRow, "text" | "meaning" | "forms"> & {
+  // Whether it is one of the easy words (中考、高考), whose questions use only the easiest others.
+  easy: boolean;
+};
+
 export function entryOf(row: WordRow): Entry {
   return { text: row.text, meaning: row.meaning, forms: row.forms, easy: isEasy(row) };
+}
+
+// Marks every place the word stands in the text, in any form; null when it isn't there.
+export function markWord(text: string, entry: Pick<Entry, "text" | "forms">) {
+  const forms = formsOf(entry);
+  const marked = text
+    .replace(/\[\[|\]\]/g, "")
+    .replace(/[A-Za-z]+(?:[-'’][A-Za-z]+)*/g, (token) => {
+      const bare = token.replace(/['’]s$/, "");
+      if (!forms.has(token.toLowerCase()) && !forms.has(bare.toLowerCase())) return token;
+      return bare === token ? `[[${token}]]` : `[[${bare}]]${token.slice(bare.length)}`;
+    });
+  return marked.includes("[[") ? marked : null;
 }
 
 // Which words a reader who knows the 中考 words, or for harder targets the 高考 ones, may not know.

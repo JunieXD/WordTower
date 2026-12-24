@@ -13,28 +13,20 @@ export type Viewer = { id: number; username: string | null };
 type Asker = { asker: Viewer | null };
 export type Env = { Variables: Asker };
 
-// Lets only people through who are signed in, guests included.
-export const signedIn = createMiddleware<{ Variables: Asker & { viewer: Viewer } }>(
-  async (c, next) => {
+const only = (guestsToo: boolean) =>
+  createMiddleware<{ Variables: Asker & { viewer: Viewer } }>(async (c, next) => {
     const { asker } = c.var;
     if (!asker) throw new AppError(401, "signed_out", "请先登录");
-    c.set("viewer", asker);
-    await next();
-  },
-);
-
-// And only those with an account. Guests just play.
-export const withAccount = createMiddleware<{ Variables: Asker & { viewer: Viewer } }>(
-  async (c, next) => {
-    const { asker } = c.var;
-    if (!asker) throw new AppError(401, "signed_out", "请先登录");
-    if (asker.username === null) {
+    if (asker.username === null && !guestsToo) {
       throw new AppError(403, "account_needed", "注册后才能用这个，进度都在");
     }
     c.set("viewer", asker);
     await next();
-  },
-);
+  });
+// Lets only people through who are signed in, guests included.
+export const signedIn = only(true);
+// And only those with an account. Guests just play.
+export const withAccount = only(false);
 
 function refuse(result: { success: boolean; error?: { issues: { message: string }[] } }) {
   if (result.success) return;
