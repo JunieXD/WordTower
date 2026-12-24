@@ -1,6 +1,6 @@
 #!/bin/sh
-# Puts the last commit on the server: checks and builds it here, packs the image there, saves the
-# database, switches, and goes back to the version before if the new one doesn't come up.
+# Puts the last commit on the server: checks, builds and tries it here, packs the image there, saves
+# the database, switches, and goes back to the version before if the new one doesn't come up.
 #   pnpm run deploy            the site
 #   pnpm run deploy --seed     and the dictionary and questions in data/
 # DEPLOY_HOST (as ssh knows it) and DEPLOY_DIR are in .env.
@@ -17,7 +17,8 @@ version=$(git rev-parse --short=12 HEAD)
 
 echo "== 检查和构建 $version"
 pnpm check
-pnpm build
+# Builds it, too.
+pnpm e2e
 
 echo "== 打包"
 stage=$(mktemp -d)
