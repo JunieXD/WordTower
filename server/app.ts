@@ -3,13 +3,15 @@ import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
 import { sql } from "kysely";
+import { z } from "zod";
 import { authRoutes, meRoutes, whoAsks } from "./modules/auth/routes.ts";
 import { libraryRoutes } from "./modules/libraries/routes.ts";
 import { dailyRoutes, questionRoutes, runRoutes } from "./modules/runs/routes.ts";
 import { wordRoutes } from "./modules/words/routes.ts";
 import { db } from "./platform/db.ts";
 import { env } from "./platform/env.ts";
-import { clientIp, type Env, handleError } from "./platform/http.ts";
+import { body, clientIp, type Env, handleError } from "./platform/http.ts";
+import { log } from "./platform/log.ts";
 import { rateLimit } from "./platform/rate-limit.ts";
 
 const api = new Hono<Env>()
@@ -32,7 +34,24 @@ const api = new Hono<Env>()
   .route("/libraries", libraryRoutes)
   .route("/runs", runRoutes)
   .route("/daily", dailyRoutes)
-  .route("/questions", questionRoutes);
+  .route("/questions", questionRoutes)
+  // What went wrong in someone's browser (app/report.ts).
+  .post(
+    "/trouble",
+    body(
+      z.object({
+        message: z.string().max(500),
+        stack: z.string().max(2000),
+        page: z.string().max(200),
+      }),
+    ),
+    (c) => {
+      rateLimit(`trouble:${clientIp(c)}`, 20, 3_600_000);
+      const agent = c.req.header("user-agent");
+      log("warn", "In a browser", { ...c.req.valid("json"), agent });
+      return c.json({ ok: true });
+    },
+  );
 
 // What the pages' client is typed by; see app/api.ts.
 export type Api = typeof api;

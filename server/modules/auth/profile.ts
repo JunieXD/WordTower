@@ -3,6 +3,7 @@ import { costOf, STRENGTHS, type Upgrade } from "../../../shared/battle.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
+import { isLearned } from "../libraries/service.ts";
 import { questionsLeft } from "../limits/service.ts";
 
 export async function profileOf(viewer: Viewer) {
@@ -30,10 +31,7 @@ export async function profileOf(viewer: Viewer) {
         fn
           .countAll()
           .filterWhere("uw.due_at", "<=", sql<Date>`now()`)
-          .filterWhere(
-            sql<boolean>`EXISTS (SELECT 1 FROM user_libraries ul JOIN library_words lw USING (library_id)
-              WHERE ul.user_id = uw.user_id AND lw.word_id = uw.word_id)`,
-          )
+          .filterWhere(isLearned(id, "uw.word_id"))
           .as("due"),
       ])
       .where("uw.user_id", "=", id)
@@ -71,7 +69,7 @@ export async function upgrade(viewer: Viewer, stat: Upgrade) {
       .where("id", "=", viewer.id)
       .forUpdate()
       .executeTakeFirstOrThrow();
-    if (level >= STRENGTHS[stat].most) throw new AppError(409, "at_most", "已经升满了");
+    if (level >= STRENGTHS[stat].most) throw new AppError(409, "at_most", "已经到顶了");
     if (coins < costOf(level)) throw new AppError(409, "cannot_afford", "金币不够");
     await trx
       .updateTable("users")

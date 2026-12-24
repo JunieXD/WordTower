@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, type Daily } from "../api.ts";
 import { ButtonLink, PageTitle, Panel } from "../components/ui.tsx";
@@ -10,8 +11,14 @@ export const meta: Route.MetaFunction = () => [{ title: `排行 - ${SITE}` }];
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   await signedIn(request);
-  return { daily: await ask(api.daily.$get()) };
+  const day = new URL(request.url).searchParams.get("day") === "yesterday" ? "yesterday" : "today";
+  return { which: day, daily: await ask(api.daily.$get({ query: { day } })) };
 }
+
+const DAYS = [
+  { which: "today", to: "?", name: "今天" },
+  { which: "yesterday", to: "?day=yesterday", name: "昨天" },
+];
 
 type Entry = Daily["ranking"][number];
 
@@ -22,7 +29,7 @@ const PLACES = [
   { rank: 3, x: 46, height: 9, metal: "#d08a4e" },
 ];
 
-export default function Ranking({ loaderData: { daily } }: Route.ComponentProps) {
+export default function Ranking({ loaderData: { which, daily } }: Route.ComponentProps) {
   const { ranking, mine, day } = daily;
   const [, month, date] = day.split("-").map(Number);
   return (
@@ -52,11 +59,28 @@ export default function Ranking({ loaderData: { daily } }: Route.ComponentProps)
             </div>
           ))}
         </Hall>
-        {mine === null && (
+        <nav aria-label="哪一天" className="grid grid-cols-2">
+          {DAYS.map(({ which: other, to, name }) => (
+            <Link
+              key={other}
+              to={to}
+              replace
+              preventScrollReset
+              aria-current={other === which ? "page" : undefined}
+              className="tab grid min-h-12 place-items-center"
+            >
+              {name}
+            </Link>
+          ))}
+        </nav>
+        {which === "yesterday" && ranking.length === 0 && (
+          <p className="p-5 text-soft">昨天没有人挑战。</p>
+        )}
+        {which === "today" && mine === null && (
           <div className="flex flex-wrap items-center justify-between gap-4 border-b-[length:var(--u)] border-line p-5">
             <p>{ranking.length === 0 ? "今天还没有人挑战，来拿第一。" : "你今天还没有挑战。"}</p>
             {isGuest() ? (
-              <ButtonLink to="/profile">建个账号参加</ButtonLink>
+              <ButtonLink to="/profile">注册后参加</ButtonLink>
             ) : (
               <ButtonLink to="/combat/daily">开始挑战</ButtonLink>
             )}

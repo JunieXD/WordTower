@@ -1,3 +1,5 @@
+import { keep, kept } from "./kept.ts";
+
 // The sounds of the fight, made on the spot as the machines of the time did: plain waves that
 // slide from one pitch to another, and noise. Off until someone turns them on: many learn where
 // others are quiet.
@@ -43,15 +45,7 @@ const SOUNDS = {
   fall: tune("triangle", [392, 370, 349, 262], 0.16, 0.35),
 } satisfies Record<string, Note[]>;
 
-function kept() {
-  try {
-    return localStorage.getItem(KEY) === "on";
-  } catch {
-    return false;
-  }
-}
-
-let on = kept();
+let on = kept(KEY) === "on";
 let context: AudioContext | null = null;
 let noise: AudioBuffer | null = null;
 
@@ -59,11 +53,7 @@ export const soundIsOn = () => on;
 
 export function turnSound(value: boolean) {
   on = value;
-  try {
-    localStorage.setItem(KEY, value ? "on" : "off");
-  } catch {
-    // Then only until the page is closed.
-  }
+  keep(KEY, value ? "on" : "off");
   if (value) sound("coin");
 }
 

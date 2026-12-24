@@ -53,6 +53,40 @@ export function Panel({ className = "", ...props }: ComponentProps<"section">) {
   return <section {...props} className={`window p-5 ${className}`} />;
 }
 
+// What stays in sight at the bottom of a page while the rest goes behind it.
+export function BottomBar({ className = "", ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      {...props}
+      className={`walled sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-2 px-4 py-4 sm:-mx-6 sm:px-6 lg:bottom-0 lg:-mx-2 lg:px-2 ${className}`}
+    />
+  );
+}
+
+// One of a list of things to press, each a line across its window.
+export const rowClass =
+  "group flex min-h-15 w-full items-center gap-3 border-b-[length:var(--u)] border-line px-5 text-left last:border-b-0 hover:bg-well focus-visible:outline-offset-0";
+
+// What such a line says, with an arrow when it leads on; `value` is what there is of it.
+export function RowText({
+  icon,
+  value,
+  children,
+}: {
+  icon: IconName;
+  value?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <Icon name={icon} className="text-xl" />
+      <span className="flex-1">{children}</span>
+      {value !== undefined && <span className="text-lg">{value}</span>}
+      <Icon name="next" className="text-soft group-hover:text-ink" />
+    </>
+  );
+}
+
 export function Meter({
   value,
   max,

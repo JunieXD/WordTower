@@ -11,7 +11,7 @@ import { Knight, type KnightHandle, px } from "../world/figure.tsx";
 import { Hall } from "../world/hall.tsx";
 import type { Route } from "./+types/upgrade.ts";
 
-export const meta: Route.MetaFunction = () => [{ title: `升级 - ${SITE}` }];
+export const meta: Route.MetaFunction = () => [{ title: `强化 - ${SITE}` }];
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   return { me: await currentMe(request) };
@@ -75,7 +75,7 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
           </p>
         }
       >
-        升级
+        强化
       </PageTitle>
       <Panel className="p-0!">
         <Hall className="h-[calc(84*var(--px))]">
@@ -84,7 +84,7 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
             <span
               key={bought.no}
               className="popup edged text-lg text-[#ffd047]"
-              style={{ left: "50%", bottom: px(66) }}
+              style={{ left: "50%", bottom: px(56) }}
             >
               {bought.text}
             </span>
@@ -116,7 +116,7 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
                   <p className="text-sm text-soft">{one.what}</p>
                 </div>
                 {full ? (
-                  <span className="text-soft">升满了</span>
+                  <span className="text-soft">到顶了</span>
                 ) : (
                   <Button
                     busy={buying === one.stat}
@@ -134,7 +134,7 @@ export default function UpgradePage({ loaderData }: Route.ComponentProps) {
         </ul>
       </Panel>
       <p className="mt-5 text-soft">
-        每过一层、每升一级都有金币。越往上怪物打得越狠，升级能让你爬得更高。每日挑战里大家的能力一样，不看升级。
+        每过一层、每升一级都有金币。越往上怪物打得越狠，强化以后能爬得更高。每日挑战里大家的能力一样，不算强化。
       </p>
     </>
   );

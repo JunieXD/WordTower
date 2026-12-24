@@ -6,7 +6,7 @@ import { DAILY_QUESTIONS, DAILY_TRANSLATIONS, TRIAL } from "../../../shared/limi
 import type { AskedQuestion } from "../../../shared/run.ts";
 import type { Answer } from "../../../shared/schemas.ts";
 import { ok, refusal, visitor } from "../../../test/client.ts";
-import { addLibrary, addQuestion, player, wordsOf } from "../../../test/fixtures.ts";
+import { addLibrary, addQuestion, player, remembered, wordsOf } from "../../../test/fixtures.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { LlmError } from "../../platform/llm.ts";
@@ -85,24 +85,6 @@ async function translating(api: Api, word: number) {
   return { run, send: () => send(api, run.id, 1, answer) };
 }
 
-// What someone remembers of a word, as if they had learned it a while ago.
-const remembered = (userId: number, wordId: number, more: object = {}) => ({
-  user_id: userId,
-  word_id: wordId,
-  due_at: new Date(Date.now() + 86_400_000),
-  last_review_at: new Date(Date.now() - 86_400_000),
-  stability: 5,
-  stability_fast: 5,
-  difficulty: 5,
-  state: 2,
-  schedule_status: "review" as const,
-  learning_step: 0,
-  scheduled_days: 2,
-  reps: 3,
-  lapses: 0,
-  ...more,
-});
-
 // So many answers given before, to come close to a limit.
 async function answered(userId: number, count: number, at = new Date()) {
   const question_id = await questionOf("context", words[0]?.id ?? 0);
@@ -164,14 +146,24 @@ test("a climb: right answers go up and earn, wrong ones hurt, and it ends at no 
     expect(result.run.hp).toBeLessThan(run.hp);
     ({ run } = result);
   }
-  expect(run).toMatchObject({ hp: 0, floor: 2, question: null });
+  expect(run).toMatchObject({ hp: 0, floor: 2, question: null, record: true });
   // Over is over: one more right answer to the last question earns nothing.
   expect(await refusal(send(api, run.id, run.questionNo, solve(question, true)))).toBe(
     "409 question_changed",
   );
   expect(await ok(api.me.$get())).toMatchObject({ climbing: null, exp: 10 * answers, coins: 5 });
-  // Another one starts from the bottom.
-  expect(await enter(api)).toMatchObject({ floor: 1, hp: 100, questionNo: 1 });
+  // Another one starts from the bottom, and is a record only when it gets higher.
+  const next = await enter(api);
+  expect(next).toMatchObject({ floor: 1, hp: 100, questionNo: 1, record: false });
+  for (const [floor, record] of [
+    [2, false],
+    [3, true],
+  ] as const) {
+    const { id } = await enter(api);
+    await db.updateTable("runs").set({ floor, hp: 1 }).where("id", "=", id).execute();
+    const { question: last } = await enter(api);
+    expect((await ok(send(api, id, 1, solve(last, false)))).run).toMatchObject({ floor, record });
+  }
 });
 
 test("coming back goes on with the same question", async () => {
@@ -444,7 +436,14 @@ test("a cloze is remembered word by word", async () => {
   const result = await ok(
     send(api, run.id, 1, { type: "cloze", words: [a.text, c.text, b.text, d.text] }),
   );
-  expect(result).toMatchObject({ correct: false, solution: { type: "cloze", text } });
+  expect(result).toMatchObject({
+    correct: false,
+    solution: {
+      type: "cloze",
+      text,
+      words: four.map((word) => ({ text: word.text, meaning: `n. ${word.text}是` })),
+    },
+  });
   const lapses = await db
     .selectFrom("user_words")
     .select(["word_id", sql<boolean>`due_at < now() + interval '5 minutes'`.as("soon")])
@@ -704,7 +703,7 @@ test("the daily challenge asks everyone the same, once a day, and ranks them", a
   // As high, and with one more blow at the enemy there.
   await climb(eve, [...right, true]);
 
-  const { day, ranking, mine } = await ok(bob.api.daily.$get());
+  const { day, ranking, mine } = await ok(bob.api.daily.$get({ query: {} }));
   expect(day).toBe("2030-05-05");
   expect(ranking.map(({ rank, name, floor }) => ({ rank, name, floor }))).toEqual([
     { rank: 1, name: eve.username, floor: 3 },
@@ -714,7 +713,17 @@ test("the daily challenge asks everyone the same, once a day, and ranks them", a
   expect(mine).toMatchObject({ rank: 3, ended: true, mine: true });
 
   vi.setSystemTime(new Date("2030-05-06T06:00:00+08:00"));
-  expect(await ok(visitor().daily.$get())).toEqual({ day: "2030-05-06", ranking: [], mine: null });
+  // Yesterday's is still there to see.
+  expect(await ok(bob.api.daily.$get({ query: { day: "yesterday" } }))).toEqual({
+    day,
+    ranking,
+    mine,
+  });
+  expect(await ok(visitor().daily.$get({ query: {} }))).toEqual({
+    day: "2030-05-06",
+    ranking: [],
+    mine: null,
+  });
   expect(await enter(ann.api, true)).toMatchObject({ day: "2030-05-06", floor: 1 });
 });
 
@@ -773,6 +782,8 @@ test("a new level brings coins, and says so", async () => {
   const { api, id } = await player([library]);
   await db.updateTable("users").set({ exp: 95 }).where("id", "=", id).execute();
   const run = await enter(api);
+  // One that doesn't fall at once, which would bring coins too.
+  await db.updateTable("runs").set({ enemy_hp: 100 }).where("id", "=", run.id).execute();
   const { events } = await ok(send(api, run.id, 1, solve(run.question, true)));
   expect(events.at(-1)).toEqual({ type: "level_up", level: 2, coins: 20 });
   expect(await ok(api.me.$get())).toMatchObject({ exp: 105, coins: 20 });

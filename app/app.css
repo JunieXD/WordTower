@@ -188,14 +188,17 @@
     background: var(--color-torch);
     color: var(--color-char);
   }
-  ::-webkit-scrollbar {
-    width: calc(4 * var(--u));
-    height: calc(4 * var(--u));
-  }
-  ::-webkit-scrollbar-thumb {
-    border: solid var(--edge);
-    border-width: 0 var(--u);
-    background: var(--stone);
+  /* Phones have thin ones of their own that take no room. */
+  @media (pointer: fine) {
+    ::-webkit-scrollbar {
+      width: calc(4 * var(--u));
+      height: calc(4 * var(--u));
+    }
+    ::-webkit-scrollbar-thumb {
+      border: solid var(--edge);
+      border-width: 0 var(--u);
+      background: var(--stone);
+    }
   }
 }
 
@@ -272,6 +275,17 @@
   --shine: #ffcfd0;
   --shade: #a92f4c;
   --label: #3b0713;
+}
+
+/* One leaf of several in a window; the others lie behind it. */
+@utility tab {
+  &:focus-visible {
+    outline-offset: 0;
+  }
+  &:not([aria-current="page"], [aria-pressed="true"]) {
+    @apply bg-line/60 text-soft;
+    box-shadow: inset 0 calc(-1 * var(--u)) var(--stone);
+  }
 }
 
 /* Something sunk into the paper: a field to fill in, the course of a bar. */
@@ -361,6 +375,12 @@
   }
 }
 
+@layer base {
+  /* Not framed in the colour of what it came out of, such as the sheet under a wrong answer. */
+  dialog {
+    --stone: #6d66a1;
+  }
+}
 dialog {
   margin: auto;
   overflow: visible;

@@ -47,7 +47,7 @@ export default function Login({ loaderData: { next } }: Route.ComponentProps) {
               type="button"
               aria-pressed={fresh === value}
               onClick={() => setFresh(value)}
-              className={`min-h-14 text-lg focus-visible:outline-offset-0 ${fresh === value ? "" : "bg-line/60 text-soft shadow-[inset_0_calc(-1*var(--u))_var(--stone)]"}`}
+              className="tab min-h-14 text-lg"
             >
               {name}
             </button>

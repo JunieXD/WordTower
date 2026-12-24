@@ -24,7 +24,6 @@ export const libraryRoutes = new Hono<Env>()
     body(
       z.object({
         name: Name,
-        description: z.string().trim().max(200, "描述最多 200 个字"),
         wordIds: z.array(Id).max(MOST_WORDS, `一个词库最多 ${MOST_WORDS} 个词`),
       }),
     ),

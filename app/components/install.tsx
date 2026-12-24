@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { keep, kept } from "../kept.ts";
 import type { InstallEvent } from "../types.d.ts";
 import { Icon } from "./icon.tsx";
 import { Button, Panel } from "./ui.tsx";
@@ -16,18 +17,12 @@ if (typeof window !== "undefined") {
   });
 }
 
-function dismissed() {
-  try {
-    return localStorage.getItem(KEY) !== null;
-  } catch {
-    return true;
-  }
-}
+const wanted = () => offer !== null && kept(KEY) === null;
 
 export function Install() {
-  const [available, setAvailable] = useState(() => offer !== null && !dismissed());
+  const [available, setAvailable] = useState(wanted);
   useEffect(() => {
-    changed = () => setAvailable(offer !== null && !dismissed());
+    changed = () => setAvailable(wanted());
     return () => {
       changed = null;
     };
@@ -35,11 +30,7 @@ export function Install() {
   if (!available) return null;
 
   function close() {
-    try {
-      localStorage.setItem(KEY, "1");
-    } catch {
-      // Then it asks again next time.
-    }
+    keep(KEY, "1");
     setAvailable(false);
   }
   return (

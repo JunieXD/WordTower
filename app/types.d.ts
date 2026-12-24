@@ -8,6 +8,10 @@ declare module "react" {
 export type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
 declare global {
+  interface Window {
+    // What app/early.js has asked for, by its address.
+    early?: Record<string, Promise<Response | null>>;
+  }
   interface WindowEventMap {
     beforeinstallprompt: InstallEvent;
   }

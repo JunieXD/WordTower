@@ -16,7 +16,12 @@ import {
 import { dayOf } from "../../../shared/day.ts";
 import { LEVEL_COINS, levelOf } from "../../../shared/level.ts";
 import { markedWords } from "../../../shared/question.ts";
-import type { AnswerResult, AskedQuestion, RunView, Solution } from "../../../shared/run.ts";
+import {
+  type AnswerResult,
+  type AskedQuestion,
+  type RunView,
+  solutionOf,
+} from "../../../shared/run.ts";
 import { type Answer, BattleEvent, Given, Question } from "../../../shared/schemas.ts";
 import { db, type Executor } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
@@ -57,6 +62,7 @@ async function questionById(executor: Executor, id: number): Promise<Kept> {
             "w.id",
             "w.text",
             "w.phonetic",
+            "w.meaning",
             w
               .selectFrom("word_forms as f")
               .select(({ fn }) =>
@@ -98,20 +104,6 @@ function asked(question: Kept): AskedQuestion {
   }
 }
 
-function solutionOf(question: Kept): Solution {
-  const word = question.words[0]?.text ?? "";
-  switch (question.type) {
-    case "context": {
-      const { meaning, why } = question.content;
-      return { type: "context", word, meaning, why };
-    }
-    case "cloze":
-      return { type: "cloze", ...question.content };
-    case "translation":
-      return { type: "translation", word, en: question.content.en };
-  }
-}
-
 async function fighterFor(
   executor: Executor,
   userId: number,
@@ -127,12 +119,20 @@ async function fighterFor(
   return daily ? EVEN : fighterOf(levels);
 }
 
+async function isRecord({ id, user_id, floor }: Run) {
+  const { rows } = await sql<{ beaten: boolean }>`SELECT EXISTS (
+    SELECT 1 FROM runs WHERE user_id = ${user_id} AND day IS NULL AND id <> ${id}
+      AND floor >= ${floor}) AS beaten`.execute(db);
+  return floor > 1 && rows[0]?.beaten === false;
+}
+
 async function viewOf(run: Run, viewer: Viewer): Promise<RunView> {
   const ended = run.ended_at !== null;
   const stop = ended ? null : await stopFor(viewer);
-  const [fighter, question] = await Promise.all([
+  const [fighter, question, record] = await Promise.all([
     fighterFor(db, viewer.id, run.day !== null),
     ended || stop ? null : questionById(db, run.question_id),
+    ended && run.day === null && isRecord(run),
   ]);
   return {
     id: run.id,
@@ -148,6 +148,7 @@ async function viewOf(run: Run, viewer: Viewer): Promise<RunView> {
     exp: run.exp,
     coins: run.coins,
     ended,
+    record,
     stop,
     question: question && asked(question),
   };
@@ -200,7 +201,7 @@ async function assertWords(userId: number) {
 export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
   const { id: userId } = viewer;
   if (daily && viewer.username === null) {
-    throw new AppError(403, "account_needed", "建个账号就能参加每日挑战，进度都会留着");
+    throw new AppError(403, "account_needed", "注册后就能参加每日挑战，进度都会留着");
   }
   const day = daily ? dayOf(new Date()) : null;
   const open = await openRun(db, userId, day);

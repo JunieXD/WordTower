@@ -2,12 +2,12 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { Icon, type IconName } from "../components/icon.tsx";
 
-const PAGES: { to: string; name: string; icon: IconName; also?: string }[] = [
+const PAGES: { to: string; name: string; icon: IconName; also?: string[] }[] = [
   { to: "/home", name: "主页", icon: "tower" },
   { to: "/library", name: "词库", icon: "book" },
-  { to: "/upgrade", name: "升级", icon: "hammer" },
+  { to: "/upgrade", name: "强化", icon: "hammer" },
   { to: "/ranking", name: "排行", icon: "trophy" },
-  { to: "/profile", name: "我的", icon: "helmet", also: "/history" },
+  { to: "/profile", name: "我的", icon: "helmet", also: ["/words", "/history"] },
 ];
 
 // The pages around the fight, and the menu of them: at the bottom on phones, at the side where
@@ -23,7 +23,7 @@ export default function Shell() {
         <p className="edged mb-6 hidden pl-2 text-xl text-torch lg:block">{SITE}</p>
         <ul className="mx-auto flex max-w-md lg:block lg:space-y-2">
           {PAGES.map(({ to, name, icon, also }) => {
-            const here = pathname.startsWith(to) || (also && pathname.startsWith(also));
+            const here = [to, ...(also ?? [])].some((path) => pathname.startsWith(path));
             return (
               <li key={to} className="flex-1">
                 <NavLink

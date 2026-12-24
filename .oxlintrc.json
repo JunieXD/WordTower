@@ -9,7 +9,7 @@
     "typeAware": true,
     "reportUnusedDisableDirectives": "error"
   },
-  "ignorePatterns": ["data", "build", "public", "app/fit.js", "db/types.ts"],
+  "ignorePatterns": ["data", "build", "public", "app/early.js", "app/fit.js", "db/types.ts"],
   "rules": {
     "import/extensions": ["error", "always", { "ignorePackages": true, "checkTypeImports": true }],
     "import/no-cycle": "error",

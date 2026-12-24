@@ -97,10 +97,8 @@ export async function runDetail(userId: number, runId: number) {
   };
 }
 
-// Today's challenge: how it stands for the one asking, and the ranking.
-export async function dailyOverview(userId: number | null) {
-  const now = new Date();
-  const day = dayOf(now);
+// A day's challenge, today's or an earlier one: how it stands for the one asking, and the ranking.
+export async function dailyOverview(userId: number | null, day: string) {
   const ranked = db
     .selectFrom("runs as r")
     .innerJoin("users as u", "u.id", "r.user_id")
@@ -126,7 +124,7 @@ export async function dailyOverview(userId: number | null) {
     rank: row.rank,
     name: row.username ?? `游客 ${row.user_id}`,
     floor: row.floor,
-    ended: row.ended_at !== null,
+    ended: row.ended_at !== null || day !== dayOf(new Date()),
     reachedAt: row.reached_at.toISOString(),
     mine: row.user_id === userId,
   }));

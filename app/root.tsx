@@ -8,13 +8,16 @@ import {
   ScrollRestoration,
   useNavigation,
 } from "react-router";
-import { ANALYTICS, SITE, WHAT } from "../shared/site.ts";
+import { ANALYTICS, PICTURE, SITE, WHAT } from "../shared/site.ts";
 import type { Route } from "./+types/root.ts";
 import { ApiError, messageOf } from "./api.ts";
 import font from "./assets/font/tower.woff2";
 import { Toasts } from "./components/toast.tsx";
 import { Button, Panel } from "./components/ui.tsx";
+import early from "./early.js?raw";
 import fit from "./fit.js?raw";
+import { keep } from "./kept.ts";
+import { report, reportAll } from "./report.ts";
 import "./app.css";
 
 export const links: Route.LinksFunction = () => [
@@ -38,8 +41,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta name="description" content={WHAT} />
         <meta property="og:title" content={SITE} />
         <meta property="og:description" content={WHAT} />
-        <meta property="og:image" content="/icon-512.png" />
-        <script dangerouslySetInnerHTML={{ __html: fit }} />
+        <meta property="og:image" content={PICTURE} />
+        <script dangerouslySetInnerHTML={{ __html: `${fit}\n${early}` }} />
         <Meta />
         <Links />
       </head>
@@ -91,6 +94,13 @@ function Going() {
 }
 
 export default function App() {
+  useEffect(reportAll, []);
+  useEffect(() => {
+    // The page is up, which ends what app/early.js does. What nobody had a use for till now would be
+    // old by the time someone has.
+    delete window.early;
+    keep("opened-again", null, "sessionStorage");
+  }, []);
   useEffect(() => {
     if (location.host !== ANALYTICS.host) return;
     const script = document.createElement("script");
@@ -122,6 +132,9 @@ function explain(error: unknown) {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  useEffect(() => {
+    if (!isRouteErrorResponse(error)) report(error);
+  }, [error]);
   const { title, text, retry } = explain(error);
   return (
     <main className="mx-auto grid min-h-[calc(100*var(--vh))] max-w-md content-center p-6">

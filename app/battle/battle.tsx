@@ -1,30 +1,39 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRevalidator } from "react-router";
+import { canAfford } from "../../shared/battle.ts";
 import { DAILY_QUESTIONS, type Stop } from "../../shared/limits.ts";
 import { markedWords } from "../../shared/question.ts";
 import type { AnswerResult, RunView } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
-import { api, ApiError, ask, messageOf, type RunDetail } from "../api.ts";
+import { api, ApiError, ask, type Me, messageOf, type RunDetail } from "../api.ts";
 import { AccountForm } from "../components/account-form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Say } from "../components/say.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button, ButtonLink, Panel } from "../components/ui.tsx";
-import { setMe } from "../session.ts";
+import { sensesOf } from "../components/word.tsx";
+import { refreshMe, setMe } from "../session.ts";
 import { soundIsOn, turnSound } from "../sound.ts";
-import { QuestionView, Sheet } from "./questions.tsx";
+import { QuestionView } from "./questions.tsx";
 import { Rate } from "./rate.tsx";
 import { Scene, type SceneHandle } from "./scene.tsx";
+import { Sheet } from "./sheet.tsx";
 
 // Reasons for an answer to be refused after which the run is somewhere else than here: answered on
 // another device, past six in the morning, another question in place of one that can't be marked, or
 // a limit reached. It goes on from where it is now.
 const MOVED_ON = ["question_changed", "day_over", "question_replaced", "trial_over", "day_full"];
 
-// A run from the question it was entered at to its end: asks, shows what each answer did and why,
-// and goes on. The next question comes with the answer to the last, so going on never waits.
-// `best` is the highest floor before.
-export function Battle({ entered, best }: { entered: RunView; best: number }) {
+// A run from where it was entered on: it starts over when that is somewhere else, as when another
+// device has gone further.
+export function Battle({ entered }: { entered: RunView }) {
+  const { id, questionNo, question } = entered;
+  return <Fight key={`${id}:${questionNo}:${question?.id ?? ""}`} entered={entered} />;
+}
+
+// Asks, shows what each answer did and why, and goes on, to the end of the run. The next question
+// comes with the answer to the last, so going on never waits.
+function Fight({ entered }: { entered: RunView }) {
   const [run, setRun] = useState(entered);
   const [result, setResult] = useState<AnswerResult | null>(null);
   const [sending, setSending] = useState(false);
@@ -42,8 +51,17 @@ export function Battle({ entered, best }: { entered: RunView; best: number }) {
   }, []);
 
   // The option that was chosen can't be pressed any more, so the keyboard goes to what comes next.
+  // But only after a moment: whoever presses twice doesn't mean to skip the explanation, which comes
+  // up between the two.
+  const [settled, setSettled] = useState(false);
   useEffect(() => {
-    if (result) next.current?.focus({ preventScroll: true });
+    if (!result) return undefined;
+    next.current?.focus({ preventScroll: true });
+    const timer = setTimeout(() => setSettled(true), 350);
+    return () => {
+      clearTimeout(timer);
+      setSettled(false);
+    };
   }, [result]);
 
   async function answer(given: Answer) {
@@ -76,7 +94,7 @@ export function Battle({ entered, best }: { entered: RunView; best: number }) {
   }
 
   function goOn() {
-    if (!result) return;
+    if (!result || !settled) return;
     if (result.run.ended) {
       setOver(true);
       return;
@@ -115,7 +133,7 @@ export function Battle({ entered, best }: { entered: RunView; best: number }) {
 
   const { question, stop } = run;
   function below() {
-    if (over) return <Ending run={result?.run ?? run} best={best} />;
+    if (over) return <Ending run={result?.run ?? run} />;
     if (stop) return <Stopped run={run} stop={stop} />;
     if (!question) return null;
     return (
@@ -129,7 +147,13 @@ export function Battle({ entered, best }: { entered: RunView; best: number }) {
           result && (
             <Sheet result={result}>
               <Rate key={question.id} questionId={question.id} />
-              <Button ref={next} size="lg" className="flex-1 sm:max-w-60" onClick={goOn}>
+              <Button
+                ref={next}
+                size="lg"
+                aria-disabled={!settled}
+                className="flex-1 sm:max-w-60"
+                onClick={goOn}
+              >
                 {result.run.ended ? "看结算" : "继续"}
                 <Icon name="next" />
               </Button>
@@ -196,7 +220,7 @@ function Stopped({ run, stop }: { run: RunView; stop: Stop }) {
       <Panel>
         <h2 className="mb-2 text-xl">试玩到这里</h2>
         <p className="mb-5">
-          你爬到了第 {run.floor} 层。建个账号就能从这里接着爬，学过的词、金币和等级都留着。
+          你爬到了第 {run.floor} 层。注册后从这里接着爬，学过的词、金币和等级都留着。
         </p>
         <AccountForm
           fresh
@@ -244,21 +268,27 @@ function missedIn(answers: RunDetail["answers"]) {
     for (const { text, meaning } of item.words) {
       const blank = right.findIndex((word) => word.toLowerCase() === text.toLowerCase());
       if (blank >= 0 && filled[blank] === right[blank]) continue;
-      if (!missed.has(text)) missed.set(text, meaning.split("\n")[0] ?? "");
+      if (!missed.has(text)) missed.set(text, sensesOf(meaning)[0] ?? "");
     }
   }
   return [...missed];
 }
 
-function Ending({ run, best }: { run: RunView; best: number }) {
+function Ending({ run }: { run: RunView }) {
   const navigate = useNavigate();
   const { revalidate, state } = useRevalidator();
   const [detail, setDetail] = useState<RunDetail | null>(null);
+  const [me, setHere] = useState<Me | null>(null);
   const daily = run.day !== null;
   useEffect(() => {
     async function load() {
       try {
-        setDetail(await ask(api.runs[":id"].$get({ param: { id: String(run.id) } })));
+        const [all, now] = await Promise.all([
+          ask(api.runs[":id"].$get({ param: { id: String(run.id) } })),
+          refreshMe(),
+        ]);
+        setDetail(all);
+        setHere(now);
       } catch {
         // The history has it later.
       }
@@ -272,7 +302,7 @@ function Ending({ run, best }: { run: RunView; best: number }) {
       <Panel className="grid justify-items-center gap-3 text-center">
         <p className="text-soft">{daily ? "今天的挑战到这里" : "这一局到这里"}</p>
         <p className="text-3xl">第 {run.floor} 层</p>
-        {!daily && run.floor > best && (
+        {run.record && (
           <p className="flex items-center gap-[0.5em] text-gold">
             <Icon name="flag" />
             新纪录
@@ -295,7 +325,7 @@ function Ending({ run, best }: { run: RunView; best: number }) {
           )}
         </p>
       </Panel>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:auto-cols-fr sm:grid-flow-col">
         {daily ? (
           <Button size="lg" onClick={() => void navigate("/ranking")}>
             <Icon name="trophy" />
@@ -304,6 +334,12 @@ function Ending({ run, best }: { run: RunView; best: number }) {
         ) : (
           <Button size="lg" busy={state === "loading"} onClick={() => void revalidate()}>
             再来一局
+          </Button>
+        )}
+        {me && canAfford(me.levels, me.coins) && (
+          <Button size="lg" look="plain" onClick={() => void navigate("/upgrade")}>
+            <Icon name="hammer" />
+            去强化
           </Button>
         )}
         <Button size="lg" look="plain" onClick={() => void navigate("/home")}>

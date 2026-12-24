@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { pieces, QUESTION_NAMES, unmarked } from "../../shared/question.ts";
+import { pieces, QUESTION_NAMES } from "../../shared/question.ts";
+import { solutionOf } from "../../shared/run.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, type RunDetail } from "../api.ts";
-import { Story } from "../battle/questions.tsx";
 import { Rate } from "../battle/rate.tsx";
+import { Why } from "../battle/sheet.tsx";
 import { Icon } from "../components/icon.tsx";
+import { Reading, Story, Words } from "../components/reading.tsx";
 import { runTitle, when } from "../components/run-title.ts";
 import { Button, PageTitle, Panel } from "../components/ui.tsx";
 import { signedIn } from "../session.ts";
@@ -89,74 +91,53 @@ function Answered({ item }: { item: RunDetail["answers"][number] }) {
   );
 }
 
-function Line({ name, children }: { name: string; children: React.ReactNode }) {
+// What was asked, with their answer in it, and below that what there is to say about it.
+function Detail({ item }: { item: RunDetail["answers"][number] }) {
+  const { given } = item;
   return (
-    <p className="mt-2">
-      <span className="text-soft">{name}：</span>
-      {children}
-    </p>
+    <div className="grid gap-3">
+      <Asked item={item} />
+      {given.type === "context" && !item.correct && <p>你选了“{given.choice}”。</p>}
+      {given.type === "translation" && (
+        <p>
+          <span className="text-soft">你写的：</span>
+          <span lang="en">{given.text}</span>
+          <span className="ml-2 text-gold">{given.score} 分</span>
+        </p>
+      )}
+      <div>
+        <Why solution={solutionOf(item)} given={given} />
+      </div>
+    </div>
   );
 }
 
-function Detail({ item }: { item: RunDetail["answers"][number] }) {
-  const { given, correct, words } = item;
-  const word = words[0]?.text ?? "";
-  if (item.type === "context" && given.type === "context") {
-    const { story, meaning, why } = item.content;
+function Asked({ item }: { item: RunDetail["answers"][number] }) {
+  if (item.type === "context") return <Story text={item.content.story} secret={[]} />;
+  if (item.type === "translation") {
     return (
-      <>
-        <Story text={story} />
-        <Line name={`${word} 在这里`}>{meaning}</Line>
-        {!correct && <Line name="你选了">{given.choice}</Line>}
-        <Line name="解析">{why}</Line>
-      </>
+      <p className="text-lg">
+        {item.content.zh}（用 <span lang="en">{item.words[0]?.text}</span>）
+      </p>
     );
   }
-  if (item.type === "cloze" && given.type === "cloze") {
-    const parts = pieces(item.content.text);
-    const mineAt = (i: number) =>
-      given.words[parts.slice(0, i).filter((piece) => piece.marked).length];
-    return (
-      <>
-        <p lang="en" className="text-lg">
-          {parts.map((piece, i) => {
-            if (!piece.marked) return piece.text;
-            const mine = mineAt(i);
-            return mine === piece.text ? (
-              <span key={i} className="text-good">
-                {piece.text}
-              </span>
-            ) : (
-              <span key={i}>
-                <s className="text-bad">{mine}</s> <span className="text-good">{piece.text}</span>
-              </span>
-            );
-          })}
-        </p>
-        <Line name="译文">{item.content.zh}</Line>
-      </>
-    );
-  }
-  if (item.type === "translation" && given.type === "translation") {
-    const { zh, en } = item.content;
-    return (
-      <>
-        <p className="text-lg">{zh}</p>
-        <Line name="目标单词">
-          <span lang="en">{word}</span>
-        </Line>
-        <Line name="你写的">
-          <span lang="en">{given.text}</span>
-          <span className="ml-2 text-gold">{given.score} 分</span>
-        </Line>
-        {(given.fault ?? given.comment) !== undefined && (
-          <Line name="点评">{given.fault ?? given.comment}</Line>
-        )}
-        <Line name="参考译文">
-          <span lang="en">{unmarked(en)}</span>
-        </Line>
-      </>
-    );
-  }
-  return null;
+  const filled = item.given.type === "cloze" ? item.given.words : [];
+  const parts = pieces(item.content.text);
+  return (
+    <Reading className="text-lg" secret={[]}>
+      {parts.map((piece, i) => {
+        if (!piece.marked) return <Words key={i}>{piece.text}</Words>;
+        const mine = filled[parts.slice(0, i).filter((part) => part.marked).length];
+        return mine === piece.text ? (
+          <span key={i} className="text-good">
+            {piece.text}
+          </span>
+        ) : (
+          <span key={i}>
+            <s className="text-bad">{mine}</s> <span className="text-good">{piece.text}</span>
+          </span>
+        );
+      })}
+    </Reading>
+  );
 }

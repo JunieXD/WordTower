@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import type { QuestionType } from "../../../shared/question.ts";
 import type { Executor } from "../../platform/db.ts";
+import { isLearned } from "../libraries/service.ts";
 
 // Which question comes next.
 
@@ -41,11 +42,6 @@ function questionOf(userId: number, type: QuestionType, wordId: number) {
     LIMIT 1`;
 }
 
-// Whether a word is in one of the libraries someone learns from.
-const inLibraries = (userId: number, word: "uw.word_id" | "qw.word_id") => sql<boolean>`EXISTS (
-  SELECT 1 FROM library_words lw JOIN user_libraries ul USING (library_id)
-  WHERE ul.user_id = ${userId} AND lw.word_id = ${sql.ref(word)})`;
-
 type Found = { word_id: number; stability: number | null };
 
 // A new word is the one of so many, taken at random, that is nearest to someone's reach.
@@ -69,7 +65,7 @@ async function nextWord(trx: Executor, userId: number, newFirst: boolean, random
   const met = (when: ReturnType<typeof sql>, order: ReturnType<typeof sql>) => sql<Found>`
     SELECT uw.word_id, uw.stability FROM user_words uw
     WHERE uw.user_id = ${userId} AND ${when}
-      AND ${inLibraries(userId, "uw.word_id")} AND ${askable("uw.word_id")}
+      AND ${isLearned(userId, "uw.word_id")} AND ${askable("uw.word_id")}
     ORDER BY ${order} LIMIT 1`;
   // From a random place in the library on, and round to it again.
   const place = random();
@@ -111,7 +107,7 @@ const clozeFor = (userId: number) => sql<{ question_id: number }>`
   WHERE qw.type = 'cloze' AND NOT qw.retired AND NOT EXISTS (
     SELECT 1 FROM answers a WHERE a.user_id = ${userId} AND a.question_id = qw.question_id)
   GROUP BY qw.question_id
-  HAVING bool_and(${inLibraries(userId, "qw.word_id")})
+  HAVING bool_and(${isLearned(userId, "qw.word_id")})
   ORDER BY count(*) FILTER (WHERE uw.due_at <= now()) DESC, count(uw.word_id) DESC, random()
   LIMIT 1`;
 
@@ -128,7 +124,7 @@ export async function nextQuestion(
       SELECT 1 FROM user_words WHERE user_id = ${userId} LIMIT ${WORDS_BEFORE_CLOZE}) m) AS met,
     (SELECT count(*) FROM (
       SELECT 1 FROM user_words uw WHERE uw.user_id = ${userId} AND uw.due_at <= now()
-        AND ${inLibraries(userId, "uw.word_id")} LIMIT 60) d) AS due`.execute(trx);
+        AND ${isLearned(userId, "uw.word_id")} LIMIT 60) d) AS due`.execute(trx);
   const { met, due } = rows[0] ?? { met: 0, due: 0 };
 
   const somethingNew = random() < newShare(due);

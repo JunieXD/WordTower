@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import { z } from "zod";
-import { markedWords, unmarked } from "../../../shared/question.ts";
+import { markedWords, unmarked, wordAt } from "../../../shared/question.ts";
 import type { Answer, Given, Question, Translation } from "../../../shared/schemas.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
@@ -10,7 +10,13 @@ import { mayTranslate, spent } from "../limits/service.ts";
 import type { Recall } from "../memory/service.ts";
 import { formsOf, tokens } from "../questions/words.ts";
 
-export type AskedWord = { id: number; text: string; phonetic: string; forms: string[] };
+export type AskedWord = {
+  id: number;
+  text: string;
+  phonetic: string;
+  meaning: string;
+  forms: string[];
+};
 // A question as it is kept, with the words it is about.
 export type Kept = Question & { id: number; words: AskedWord[] };
 
@@ -107,7 +113,10 @@ async function askTeacher(
   const score = Math.round((50 * meaning + 35 * grammar) / 4 + (wordRight ? 15 : 0));
   // The score says the same as the verdict: 60 and up is right.
   const shown = correct ? Math.max(60, score) : Math.min(59, score);
-  return { correct, wordRight, score: shown, comment, better };
+  // The quotation marks of the rest of the site. The model is asked for these because the others
+  // break its JSON.
+  const said = comment.replaceAll("「", "“").replaceAll("」", "”");
+  return { correct, wordRight, score: shown, comment: said, better };
 }
 
 export async function judge(
@@ -128,8 +137,7 @@ export async function judge(
 
   if (question.type === "cloze" && answer.type === "cloze") {
     const recalls = markedWords(question.content.text).map((text, i): Recall => ({
-      wordId:
-        question.words.find((w) => w.text.toLowerCase() === text.toLowerCase())?.id ?? word.id,
+      wordId: wordAt(question.words, text)?.id ?? word.id,
       how: answer.words[i] === text ? "right" : "wrong",
     }));
     return { correct: recalls.every(({ how }) => how === "right"), given: answer, recalls };

@@ -21,6 +21,12 @@ export const STRENGTHS = {
 // What the next step costs.
 export const costOf = (level: number) => 30 + 15 * level;
 
+// Whether there is enough for another step of anything.
+export const canAfford = (levels: Levels, coins: number) =>
+  (["hp", "attack", "crit"] as const).some(
+    (stat) => levels[stat] < STRENGTHS[stat].most && coins >= costOf(levels[stat]),
+  );
+
 export type Fighter = { maxHp: number; attack: number; crit: number };
 
 export function fighterOf(levels: Levels): Fighter {

@@ -1,8 +1,49 @@
 import { hc, type InferResponseType } from "hono/client";
 import type { Api } from "../server/app.ts";
 
+// Fetching takes a moment, an answer as long as the marking of a translation.
+const tooLong = ({ method }: Request) => (method === "GET" ? 8_000 : 20_000);
+const WAITS = [700, 1500, 3000];
+
+// The whole reply, or null: a connection may also die in the middle of one.
+async function attempt(request: Request) {
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(), tooLong(request));
+  try {
+    const reply = await fetch(request.clone(), { signal: late.signal });
+    return new Response(await reply.blob(), reply);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// What can be asked again without anything happening twice. An answer has a number, so that one
+// which got there isn't counted again (server/modules/runs/service.ts).
+const AGAIN = /^(?:GET|PUT) |^POST \/api\/runs(?:\/\d+\/answers)?$/;
+
+// Phones lose their network in lifts, and a new version takes the server away for two seconds:
+// tries for a while before anyone hears of it.
+async function patiently(input: RequestInfo | URL, init?: RequestInit) {
+  const request = new Request(input, init);
+  const path = request.url.slice(location.origin.length);
+  // The first try may have been made already, by app/early.js.
+  const early = request.method === "GET" ? window.early?.[path] : undefined;
+  delete window.early?.[path];
+  let reply = await (early ?? attempt(request));
+  for (const wait of AGAIN.test(`${request.method} ${path}`) ? WAITS : []) {
+    // These two are the proxy's, when there is no server behind it.
+    if (reply && reply.status !== 502 && reply.status !== 504) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    reply = await attempt(request);
+  }
+  if (!reply) throw new TypeError("No reply");
+  return reply;
+}
+
 // Everything the pages ask of the server, typed by the server's own routes.
-export const api = hc<Api>("/api");
+export const api = hc<Api>("/api", { fetch: patiently });
 
 export class ApiError extends Error {
   readonly status: number;
@@ -49,6 +90,8 @@ export function messageOf(error: unknown) {
 export type Me = NonNullable<InferResponseType<typeof api.me.$get>>;
 export type Library = InferResponseType<typeof api.libraries.$get>[number];
 export type Word = InferResponseType<typeof api.words.$get>[number];
+export type Sense = InferResponseType<typeof api.words.look.$get>[number];
+export type MetWords = InferResponseType<typeof api.words.met.$get>;
 export type Daily = InferResponseType<typeof api.daily.$get>;
 export type RunSummary = InferResponseType<typeof api.runs.$get>["runs"][number];
 export type RunDetail = InferResponseType<(typeof api.runs)[":id"]["$get"]>;

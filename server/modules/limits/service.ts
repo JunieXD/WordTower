@@ -31,7 +31,7 @@ export async function stopFor(viewer: Viewer): Promise<Stop | null> {
 
 export function stopped(stop: Stop) {
   return stop === "trial"
-    ? new AppError(403, "trial_over", "试玩到这里了，建个账号就能接着玩，进度都在")
+    ? new AppError(403, "trial_over", "试玩到这里了，注册后接着玩，进度都在")
     : new AppError(403, "day_full", `今天已经答了 ${DAILY_QUESTIONS} 题，明天早上 6 点再来`);
 }
 

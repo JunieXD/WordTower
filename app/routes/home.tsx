@@ -4,13 +4,13 @@ import { dayOf, nextDayStart } from "../../shared/day.ts";
 import { api, ask } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
 import { Install } from "../components/install.tsx";
-import { ButtonLink, Panel, Stat } from "../components/ui.tsx";
+import { ButtonLink, Panel, rowClass, RowText } from "../components/ui.tsx";
 import { currentMe } from "../session.ts";
 import { Outside } from "../world/outside.tsx";
 import type { Route } from "./+types/home.ts";
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
-  const [me, daily] = await Promise.all([currentMe(request), ask(api.daily.$get())]);
+  const [me, daily] = await Promise.all([currentMe(request), ask(api.daily.$get({ query: {} }))]);
   return { me, daily };
 }
 
@@ -39,11 +39,11 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
           </ButtonLink>
           {guest ? (
             <p className="mt-4 text-soft">
-              {me.left > 0 ? `不注册还能玩 ${me.left} 题。` : "试玩的题答完了。"}
+              {me.left > 0 ? `不注册还能玩 ${me.left} 题，` : "试玩的题答完了，"}
               <Link to="/profile" className="linked">
-                建个账号
+                注册
               </Link>
-              ，进度都留着。
+              后接着玩，进度都在。
             </p>
           ) : (
             me.left <= 50 && (
@@ -64,7 +64,7 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
           <Countdown day={daily.day} />
         </div>
         <p className="mt-2 mb-4 text-soft">
-          {guest && "建个账号就能参加。"}
+          {guest && "注册后就能参加。"}
           {mine
             ? `${mine.ended ? "今天爬到" : "正在"}第 ${mine.floor} 层，排第 ${mine.rank} 名`
             : ranking.length > 0
@@ -73,7 +73,7 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
         </p>
         <div className="flex flex-wrap gap-4">
           {guest ? (
-            <ButtonLink to="/profile">建个账号</ButtonLink>
+            <ButtonLink to="/profile">去注册</ButtonLink>
           ) : (
             !mine?.ended && (
               <ButtonLink to="/combat/daily">{mine ? "继续挑战" : "开始挑战"}</ButtonLink>
@@ -85,20 +85,24 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
         </div>
       </Panel>
 
-      <Panel>
-        <dl className="grid grid-cols-3 gap-3">
-          <Stat icon="book" name="学过的词">
-            {me.learned}
-          </Stat>
-          <Stat icon="hourglass" name="该复习了">
-            {me.due}
-          </Stat>
-          <Stat icon="coin" name="金币">
-            {me.coins}
-          </Stat>
-        </dl>
+      <Panel className="p-0!">
+        <Link to="/words" className={rowClass}>
+          <RowText icon="book" value={me.learned}>
+            学过的词
+          </RowText>
+        </Link>
+        <Link to="/words?only=due" className={rowClass}>
+          <RowText icon="hourglass" value={me.due}>
+            该复习的词
+          </RowText>
+        </Link>
+        <Link to="/upgrade" className={rowClass}>
+          <RowText icon="coin" value={me.coins}>
+            金币
+          </RowText>
+        </Link>
         {me.learned === 0 && (
-          <p className="mt-4 text-soft">答错的词很快再来，答对的隔几天再考你一次。</p>
+          <p className="p-5 text-soft">答错的词很快再来，答对的隔几天再考你一次。</p>
         )}
       </Panel>
       <Install />

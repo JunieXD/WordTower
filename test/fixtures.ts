@@ -83,3 +83,21 @@ export async function player(libraryIds: number[] = []) {
   }
   return { api, id, username };
 }
+
+// What someone remembers of a word, as if they had learned it a while ago.
+export const remembered = (userId: number, wordId: number, more: object = {}) => ({
+  user_id: userId,
+  word_id: wordId,
+  due_at: new Date(Date.now() + 86_400_000),
+  last_review_at: new Date(Date.now() - 86_400_000),
+  stability: 5,
+  stability_fast: 5,
+  difficulty: 5,
+  state: 2,
+  schedule_status: "review" as const,
+  learning_step: 0,
+  scheduled_days: 2,
+  reps: 3,
+  lapses: 0,
+  ...more,
+});

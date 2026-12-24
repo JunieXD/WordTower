@@ -8,6 +8,14 @@ export const hasQuestion = (word: ReturnType<typeof sql>) => sql<boolean>`EXISTS
   SELECT 1 FROM question_words qw
   WHERE qw.word_id = ${word} AND qw.type = 'context' AND NOT qw.retired)`;
 
+// Whether a word is in one of the libraries someone learns from.
+export const isLearned = (
+  userId: number,
+  word: "uw.word_id" | "qw.word_id",
+) => sql<boolean>`EXISTS (
+  SELECT 1 FROM library_words lw JOIN user_libraries ul USING (library_id)
+  WHERE ul.user_id = ${userId} AND lw.word_id = ${sql.ref(word)})`;
+
 const missing = () => new AppError(404, "not_found", "没有这个词库");
 
 // The built-in ones and one's own: nobody sees anyone else's.
@@ -16,14 +24,13 @@ export async function listLibraries(userId: number) {
     id: number;
     tag: string | null;
     name: string;
-    description: string;
     words: number;
     // Those nothing can be asked about, in a library of one's own.
     unasked: number;
     learned: number;
     position: number | null;
   }>`
-    SELECT l.id, l.tag, l.name, l.description, ul.position,
+    SELECT l.id, l.tag, l.name, ul.position,
       (SELECT count(*) FROM library_words lw WHERE lw.library_id = l.id) AS words,
       (SELECT count(*) FROM library_words lw WHERE l.owner_id IS NOT NULL
         AND lw.library_id = l.id AND NOT ${hasQuestion(sql`lw.word_id`)}) AS unasked,
@@ -79,7 +86,7 @@ export async function createLibrary(userId: number, name: string) {
 async function assertOwned(executor: Executor, userId: number, id: number) {
   const library = await executor
     .selectFrom("libraries")
-    .select(["id", "name", "description"])
+    .select(["id", "name"])
     .where("id", "=", id)
     .where("owner_id", "=", userId)
     .executeTakeFirst();
@@ -102,13 +109,13 @@ export async function ownLibrary(userId: number, id: number) {
 export async function updateLibrary(
   userId: number,
   id: number,
-  change: { name: string; description: string; wordIds: number[] },
+  change: { name: string; wordIds: number[] },
 ) {
   await db.transaction().execute(async (trx) => {
     await assertOwned(trx, userId, id);
     await trx
       .updateTable("libraries")
-      .set({ name: change.name, description: change.description, updated_at: sql<Date>`now()` })
+      .set({ name: change.name, updated_at: sql<Date>`now()` })
       .where("id", "=", id)
       .execute();
     const ids = sql`${change.wordIds}::int[]`;

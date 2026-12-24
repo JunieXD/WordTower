@@ -1,10 +1,12 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { pieces, unmarked } from "../../shared/question.ts";
+import { pieces } from "../../shared/question.ts";
 import type { AnswerResult, AskedQuestion } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
 import { Icon } from "../components/icon.tsx";
-import { Say } from "../components/say.tsx";
+import { Reading, Story, Words } from "../components/reading.tsx";
 import { Button, inputClass, Panel } from "../components/ui.tsx";
+import { WordHead } from "../components/word.tsx";
+import { keep, kept } from "../kept.ts";
 
 type Props<T extends AskedQuestion["type"]> = {
   question: Extract<AskedQuestion, { type: T }>;
@@ -92,34 +94,6 @@ function Foot({ children }: { children: ReactNode }) {
   );
 }
 
-export function Marked({ children }: { children: ReactNode }) {
-  return <mark className="bg-torch px-[0.2em] py-[0.1em] text-char">{children}</mark>;
-}
-
-export function Story({ text }: { text: string }) {
-  return (
-    <p lang="en" className="text-lg">
-      {pieces(text).map((piece, i) =>
-        piece.marked ? <Marked key={i}>{piece.text}</Marked> : piece.text,
-      )}
-    </p>
-  );
-}
-
-function Word({ text, phonetic }: { text: string; phonetic: string }) {
-  return (
-    <>
-      <span lang="en" className="mr-1 text-lg text-gold">
-        {text}
-      </span>{" "}
-      <span className="whitespace-nowrap">
-        {phonetic !== "" && <span className="text-soft">/{phonetic}/</span>}
-        <Say word={text} />
-      </span>
-    </>
-  );
-}
-
 // The arrow keys go from one option to the next, which stand in two columns.
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[event.key];
@@ -146,8 +120,10 @@ function Context({ question, busy, result, sheet, onAnswer }: Props<"context">) 
   const right = result?.solution.type === "context" ? result.solution.meaning : null;
   const mine = result?.given.type === "context" ? result.given.choice : chosen;
 
+  // Pressed, and on its way to the server.
+  const sent = (option: string) => busy && option === chosen;
   function lookOf(option: string) {
-    if (right === null) return "";
+    if (right === null) return sent(option) ? "key-main" : "";
     if (option === right) return "key-right";
     return option === mine ? "key-wrong" : "opacity-45";
   }
@@ -155,13 +131,16 @@ function Context({ question, busy, result, sheet, onAnswer }: Props<"context">) 
   return (
     <Stage sheet={sheet}>
       <Panel>
-        <Story text={question.story} />
+        <Story text={question.story} secret={result === null ? [question.word] : []} />
       </Panel>
       <Options
         fixed={result === null}
         prompt={
           <>
-            <Word text={question.word} phonetic={question.phonetic} />
+            <WordHead
+              word={{ text: question.word, phonetic: question.phonetic }}
+              className="text-gold"
+            />
             <span className="whitespace-nowrap">这里指什么？</span>
           </>
         }
@@ -180,6 +159,7 @@ function Context({ question, busy, result, sheet, onAnswer }: Props<"context">) 
           >
             <KeyHint>{i + 1}</KeyHint>
             {option}
+            {sent(option) && <Icon name="hourglass" className="late ml-auto" />}
           </button>
         ))}
       </Options>
@@ -215,9 +195,9 @@ function Cloze({ question, busy, result, sheet, onAnswer }: Props<"cloze">) {
       }
     >
       <Panel>
-        <p lang="en" className="text-lg leading-[2.1]">
+        <Reading className="text-lg leading-[2.1]" secret={result === null ? question.options : []}>
           {pieces(question.text).map((piece, i) => {
-            if (!piece.marked) return piece.text;
+            if (!piece.marked) return <Words key={i}>{piece.text}</Words>;
             const blank = Number(piece.text) - 1;
             const word = words[blank] ?? null;
             const answer = answers?.[blank];
@@ -247,7 +227,7 @@ function Cloze({ question, busy, result, sheet, onAnswer }: Props<"cloze">) {
               </button>
             );
           })}
-        </p>
+        </Reading>
       </Panel>
       {result === null && (
         <Options fixed prompt="按顺序点单词，填进空里。">
@@ -271,28 +251,13 @@ function Cloze({ question, busy, result, sheet, onAnswer }: Props<"cloze">) {
   );
 }
 
+// Survives a reload.
 const draftKey = (id: number) => `draft:${id}`;
-
-function readDraft(id: number) {
-  try {
-    return sessionStorage.getItem(draftKey(id)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-// Survives a reload; some browsers don't let pages keep anything, and then it doesn't.
-function keepDraft(id: number, text: string) {
-  try {
-    if (text === "") sessionStorage.removeItem(draftKey(id));
-    else sessionStorage.setItem(draftKey(id), text);
-  } catch {
-    // Nothing to do about it.
-  }
-}
+const keepDraft = (id: number, text: string) =>
+  keep(draftKey(id), text === "" ? null : text, "sessionStorage");
 
 function Translate({ question, busy, result, sheet, onAnswer }: Props<"translation">) {
-  const [text, setText] = useState(() => readDraft(question.id));
+  const [text, setText] = useState(() => kept(draftKey(question.id), "sessionStorage") ?? "");
   const empty = text.trim() === "";
   const answered = result !== null;
   useEffect(() => {
@@ -320,7 +285,12 @@ function Translate({ question, busy, result, sheet, onAnswer }: Props<"translati
     >
       <Panel>
         <p className="mb-2 text-soft">
-          用 <Word text={question.word} phonetic={question.phonetic} /> 翻译这句话：
+          用{" "}
+          <WordHead
+            word={{ text: question.word, phonetic: question.phonetic }}
+            className="text-gold"
+          />{" "}
+          翻译这句话：
         </p>
         <p className="text-lg">{question.zh}</p>
       </Panel>
@@ -349,70 +319,5 @@ function Translate({ question, busy, result, sheet, onAnswer }: Props<"translati
         className={`${inputClass} mb-4 shrink-0 resize-none p-4! text-lg!`}
       />
     </Stage>
-  );
-}
-
-// What the answer was, and why, with what to press after reading it.
-export function Sheet({ result, children }: { result: AnswerResult; children: ReactNode }) {
-  const { correct, given, events } = result;
-  const up = events.find((event) => event.type === "level_up");
-  return (
-    <section
-      className={`window rise z-10 mx-auto flex max-h-[62%] w-full max-w-3xl shrink-0 flex-col md:my-6 ${correct ? "[--stone:#59d98a]" : "[--stone:#ff6f6f]"}`}
-    >
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 sm:px-6">
-        <div className="mb-1.5 flex flex-wrap items-center gap-x-6 text-lg">
-          <p className={`flex items-center gap-[0.5em] ${correct ? "text-good" : "text-bad"}`}>
-            <Icon name={correct ? "check" : "close"} />
-            {correct ? "答对了" : "没答对"}
-            {given.type === "translation" && <span>{given.score} 分</span>}
-          </p>
-          {up && (
-            <p className="flex items-center gap-[0.5em] text-gold">
-              <Icon name="gem" />
-              升到 {up.level} 级，送 {up.coins} 金币
-            </p>
-          )}
-        </div>
-        <Why result={result} />
-      </div>
-      <div className="flex shrink-0 items-center justify-between gap-4 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-5">
-        {children}
-      </div>
-    </section>
-  );
-}
-
-function Why({ result: { correct, solution, given } }: { result: AnswerResult }) {
-  if (solution.type === "context") {
-    return (
-      <>
-        {!correct && (
-          <p>
-            <span lang="en">{solution.word}</span> 在这里是“{solution.meaning}”。
-          </p>
-        )}
-        <p>{solution.why}</p>
-      </>
-    );
-  }
-  if (solution.type === "cloze") return <p>{solution.zh}</p>;
-  if (given.type !== "translation") return null;
-  return (
-    <div className="grid gap-1.5">
-      <p>{given.fault ?? given.comment}</p>
-      {given.better !== undefined &&
-        given.better !== "" &&
-        given.better.trim() !== given.text.trim() && (
-          <p>
-            <span className="text-soft">可以改成：</span>
-            <span lang="en">{given.better}</span>
-          </p>
-        )}
-      <p>
-        <span className="text-soft">参考译文：</span>
-        <span lang="en">{unmarked(solution.en)}</span>
-      </p>
-    </div>
   );
 }

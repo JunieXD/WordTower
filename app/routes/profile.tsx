@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { fighterOf } from "../../shared/battle.ts";
@@ -7,9 +6,19 @@ import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf } from "../api.ts";
 import { AccountForm } from "../components/account-form.tsx";
 import { Dialog, useConfirm } from "../components/dialog.tsx";
-import { Icon, type IconName } from "../components/icon.tsx";
+import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
-import { Button, Field, Meter, Notice, PageTitle, Panel, Stat } from "../components/ui.tsx";
+import {
+  Button,
+  Field,
+  Meter,
+  Notice,
+  PageTitle,
+  Panel,
+  rowClass,
+  RowText,
+  Stat,
+} from "../components/ui.tsx";
 import { currentMe, setMe } from "../session.ts";
 import { soundIsOn, turnSound } from "../sound.ts";
 import { Knight } from "../world/figure.tsx";
@@ -20,19 +29,6 @@ export const meta: Route.MetaFunction = () => [{ title: `我的 - ${SITE}` }];
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   return { me: await currentMe(request) };
-}
-
-const rowClass =
-  "group flex min-h-15 w-full items-center gap-3 px-5 text-left hover:bg-well focus-visible:outline-offset-0";
-
-function Row({ icon, children }: { icon: IconName; children: ReactNode }) {
-  return (
-    <>
-      <Icon name={icon} className="text-xl" />
-      <span className="flex-1">{children}</span>
-      <Icon name="next" className="text-soft group-hover:text-ink" />
-    </>
-  );
 }
 
 export default function Profile({ loaderData }: Route.ComponentProps) {
@@ -48,7 +44,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
   async function leave() {
     const yes = await confirm({
       title: "退出登录？",
-      text: guest ? "你还没有账号，退出以后这里的进度就找不回来了。" : "下次用用户名和密码再登录。",
+      text: guest ? "你还没有注册，退出以后这里的进度就找不回来了。" : "下次用用户名和密码再登录。",
       yes: "退出",
       danger: guest,
     });
@@ -77,7 +73,9 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
               <p className="truncate text-lg">{me.username ?? `游客 ${me.id}`}</p>
               <p className="mb-2 text-soft">{level} 级</p>
               <Meter value={exp} max={need} label="这一级的经验" />
-              <p className="mt-2 text-sm text-soft">再得 {need - exp} 经验升级</p>
+              <p className="mt-2 text-sm text-soft">
+                再得 {need - exp} 经验到 {level + 1} 级
+              </p>
             </div>
           </div>
           <dl className="grid grid-cols-3 gap-x-3 gap-y-5 border-t-[length:var(--u)] border-line p-5">
@@ -104,32 +102,35 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
 
         {guest && (
           <Panel>
-            <h2 className="mb-1 text-lg">建个账号</h2>
+            <h2 className="mb-1 text-lg">注册</h2>
             <p className="mb-5 text-soft">
               {me.left > 0 ? `不注册还能玩 ${me.left} 题。` : "不注册能玩的题已经用完了。"}
-              建了账号，进度都留着，能参加每日挑战、自建词库，换手机也能接着爬。
+              注册后进度都在，能参加每日挑战、自建词库，换手机也能接着爬。
             </p>
             <AccountForm
               fresh
-              submit="保存进度"
+              submit="注册"
               send={(json) => ask(api.auth.claim.$post({ json }))}
               onDone={(after) => {
                 setHere(after);
                 setMe(after);
-                toast("账号建好了");
+                toast("注册好了");
               }}
             />
           </Panel>
         )}
 
         <Panel className="p-0!">
+          <Link to="/words" className={rowClass}>
+            <RowText icon="book">学过的词</RowText>
+          </Link>
           <Link to="/history" className={rowClass}>
-            <Row icon="scroll">历史记录</Row>
+            <RowText icon="scroll">历史记录</RowText>
           </Link>
           <button
             type="button"
             aria-pressed={loud}
-            className={`${rowClass} border-t-[length:var(--u)] border-line`}
+            className={rowClass}
             onClick={() => {
               turnSound(!loud);
               setLoud(!loud);
@@ -140,20 +141,12 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
             <span className="text-soft">{loud ? "开着" : "关着"}</span>
           </button>
           {!guest && (
-            <button
-              type="button"
-              className={`${rowClass} border-t-[length:var(--u)] border-line`}
-              onClick={() => setChanging(true)}
-            >
-              <Row icon="pencil">改密码</Row>
+            <button type="button" className={rowClass} onClick={() => setChanging(true)}>
+              <RowText icon="pencil">改密码</RowText>
             </button>
           )}
-          <button
-            type="button"
-            className={`${rowClass} border-t-[length:var(--u)] border-line`}
-            onClick={() => void leave()}
-          >
-            <Row icon="door">退出登录</Row>
+          <button type="button" className={rowClass} onClick={() => void leave()}>
+            <RowText icon="door">退出登录</RowText>
           </button>
         </Panel>
       </div>
@@ -171,7 +164,7 @@ function NewPassword({ username, onClose }: { username: string; onClose: () => v
   async function change() {
     setBusy(true);
     try {
-      await ask(api.me.password.$put({ json: { now, next } }));
+      await ask(api.me.password.$post({ json: { now, next } }));
       toast("密码改好了，别的设备要重新登录");
       onClose();
     } catch (error) {

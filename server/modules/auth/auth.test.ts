@@ -41,7 +41,7 @@ test("a new password signs out everywhere else", async () => {
   const [here, there] = [visitor(), visitor()];
   await ok(here.auth.register.$post(account("changer")));
   await ok(there.auth.login.$post(account("changer")));
-  const change = (now: string, next: string) => here.me.password.$put({ json: { now, next } });
+  const change = (now: string, next: string) => here.me.password.$post({ json: { now, next } });
   expect(await refusal(change("wrong-one", "secret2"))).toBe("403 wrong_password");
   expect(await refusal(change("secret1", "short"))).toBe("400 invalid_request");
   expect(await ok(there.me.$get())).toMatchObject({ username: "changer" });
@@ -53,7 +53,7 @@ test("a new password signs out everywhere else", async () => {
 
   const guest = visitor();
   await ok(guest.auth.guest.$post());
-  expect(await refusal(guest.me.password.$put({ json: { now: "", next: "secret2" } }))).toBe(
+  expect(await refusal(guest.me.password.$post({ json: { now: "", next: "secret2" } }))).toBe(
     "403 account_needed",
   );
 });
@@ -88,8 +88,8 @@ test("of two new passwords at once one is refused", async () => {
   await ok(here.auth.register.$post(account("double")));
   await ok(there.auth.login.$post(account("double")));
   const all = await Promise.allSettled([
-    ok(here.me.password.$put({ json: { now: "secret1", next: "secret2" } })),
-    ok(there.me.password.$put({ json: { now: "secret1", next: "secret3" } })),
+    ok(here.me.password.$post({ json: { now: "secret1", next: "secret2" } })),
+    ok(there.me.password.$post({ json: { now: "secret1", next: "secret3" } })),
   ]);
   expect(all.filter((one) => one.status === "fulfilled")).toHaveLength(1);
 });

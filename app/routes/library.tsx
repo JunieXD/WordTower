@@ -7,7 +7,16 @@ import { api, ask, messageOf, type Word } from "../api.ts";
 import { Confirm, useConfirm } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
-import { Button, Field, inputClass, Notice, PageTitle, Panel } from "../components/ui.tsx";
+import {
+  BottomBar,
+  Button,
+  Field,
+  inputClass,
+  Notice,
+  PageTitle,
+  Panel,
+} from "../components/ui.tsx";
+import { WordRow } from "../components/word.tsx";
 import { signedIn } from "../session.ts";
 import type { Route } from "./+types/library.ts";
 
@@ -24,7 +33,6 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
   const navigate = useNavigate();
   const { confirm, asking } = useConfirm();
   const [name, setName] = useState(library.name);
-  const [description, setDescription] = useState(library.description);
   const [words, setWords] = useState<Word[]>(library.words);
   const [busy, setBusy] = useState(false);
   const [recognizing, setRecognizing] = useState(false);
@@ -34,7 +42,6 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
 
   const changed =
     name !== library.name ||
-    description !== library.description ||
     words.length !== library.words.length ||
     library.words.some((word) => !has.has(word.id));
   const blocker = useBlocker(changed && !saved);
@@ -54,7 +61,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
       await ask(
         api.libraries[":id"].$put({
           param: { id: String(library.id) },
-          json: { name, description, wordIds: words.map((word) => word.id) },
+          json: { name, wordIds: words.map((word) => word.id) },
         }),
       );
       setSaved(true);
@@ -100,18 +107,12 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
       </PageTitle>
       {/* What is typed while it is being saved would be lost. */}
       <fieldset disabled={busy} className="grid gap-6">
-        <Panel className="grid gap-5">
+        <Panel>
           <Field
             label="名字"
             value={name}
             maxLength={30}
             onChange={(event) => setName(event.target.value)}
-          />
-          <Field
-            label="描述（可以不写）"
-            value={description}
-            maxLength={200}
-            onChange={(event) => setDescription(event.target.value)}
           />
         </Panel>
         <AddWords has={has} onAdd={add} recognizing={recognizing} onRecognizing={setRecognizing} />
@@ -121,7 +122,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
         />
       </fieldset>
       {changed && (
-        <div className="rise sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 mt-6 grid gap-3 py-4 lg:bottom-0">
+        <BottomBar className="rise grid gap-3">
           {failure !== null && <Notice bad>{failure}</Notice>}
           <Button
             size="lg"
@@ -131,7 +132,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
           >
             保存，共 {words.length} 个词
           </Button>
-        </div>
+        </BottomBar>
       )}
       {asking}
       {blocker.state === "blocked" && (
@@ -147,7 +148,8 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
   );
 }
 
-const firstMeaning = (word: Word) => word.meaning.split("\n")[0] ?? "";
+const remarkOn = (word: Word) =>
+  !word.asked && <span className="text-gold">还没有题，不会考到。</span>;
 
 type Recognizing = { recognizing: boolean; onRecognizing: (is: boolean) => void };
 
@@ -215,17 +217,7 @@ function Find({ has, onAdd }: { has: Set<number>; onAdd: (words: Word[]) => void
       {q !== "" && found && (
         <ul className="mt-3">
           {found.words.map((word) => (
-            <li
-              key={word.id}
-              className="flex items-center gap-3 border-t-[length:var(--u)] border-line py-2.5"
-            >
-              <div className="min-w-0 flex-1">
-                <p lang="en">{word.text}</p>
-                <p className="truncate text-sm text-soft lg:text-base">
-                  {!word.asked && <span className="text-gold">还没有题，不会考到。</span>}
-                  {firstMeaning(word)}
-                </p>
-              </div>
+            <WordRow key={word.id} word={word} remark={remarkOn(word)}>
               <Button
                 size="sm"
                 look="plain"
@@ -235,7 +227,7 @@ function Find({ has, onAdd }: { has: Set<number>; onAdd: (words: Word[]) => void
               >
                 {has.has(word.id) ? "已经有了" : <Icon name="plus" />}
               </Button>
-            </li>
+            </WordRow>
           ))}
           {found.words.length === 0 && <li className="py-3 text-soft">词典里没有“{found.q}”。</li>}
         </ul>
@@ -251,7 +243,8 @@ function AddMany({
 }: { onAdd: (words: Word[]) => void } & Recognizing) {
   const [text, setText] = useState("");
   const [missing, setMissing] = useState<string[] | null>(null);
-  const typed = text.match(/[A-Za-z]+(?:[-'’.][A-Za-z]+)*/g) ?? [];
+  // Not the Chinese of a list with meanings, which are letters too.
+  const typed = text.match(/\p{Script=Latin}+(?:[-'’.]\p{Script=Latin}+)*/gu) ?? [];
 
   async function recognize() {
     onRecognizing(true);
@@ -330,17 +323,7 @@ function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: number) =
       )}
       <ul>
         {shown.map((word) => (
-          <li
-            key={word.id}
-            className="flex items-center gap-3 border-t-[length:var(--u)] border-line py-2.5"
-          >
-            <div className="min-w-0 flex-1">
-              <p lang="en">{word.text}</p>
-              <p className="truncate text-sm text-soft lg:text-base">
-                {!word.asked && <span className="text-gold">还没有题，不会考到。</span>}
-                {firstMeaning(word)}
-              </p>
-            </div>
+          <WordRow key={word.id} word={word} remark={remarkOn(word)}>
             <button
               type="button"
               aria-label={`去掉 ${word.text}`}
@@ -349,7 +332,7 @@ function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: number) =
             >
               <Icon name="close" />
             </button>
-          </li>
+          </WordRow>
         ))}
       </ul>
       {matching.length > shown.length && (

@@ -15,6 +15,10 @@ export function markedWords(text: string) {
   return [...text.matchAll(MARKED)].map(([, word = ""]) => word);
 }
 
+// Which of a cloze's words one marked in its text is; there it may begin a sentence.
+export const wordAt = <T extends { text: string }>(words: T[], marked: string) =>
+  words.find(({ text }) => text.toLowerCase() === marked.toLowerCase());
+
 // The text in pieces, the marked ones flagged, for showing them apart.
 export function pieces(text: string) {
   return text

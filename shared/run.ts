@@ -1,5 +1,6 @@
 import type { Stop } from "./limits.ts";
-import type { BattleEvent, Given } from "./schemas.ts";
+import { markedWords, wordAt } from "./question.ts";
+import type { BattleEvent, Given, Question } from "./schemas.ts";
 
 // What the server and the pages tell each other about a run.
 
@@ -13,8 +14,31 @@ export type AskedQuestion = { id: number } & (
 
 export type Solution =
   | { type: "context"; word: string; meaning: string; why: string }
-  | { type: "cloze"; text: string; zh: string }
+  // `words`: the four, each with what the dictionary says.
+  | { type: "cloze"; text: string; zh: string; words: { text: string; meaning: string }[] }
   | { type: "translation"; word: string; en: string };
+
+// What there is to say about a question once it is answered.
+export function solutionOf(
+  question: Question & { words: { text: string; meaning: string }[] },
+): Solution {
+  const word = question.words[0]?.text ?? "";
+  switch (question.type) {
+    case "context": {
+      const { meaning, why } = question.content;
+      return { type: "context", word, meaning, why };
+    }
+    case "cloze": {
+      const words = markedWords(question.content.text).map((marked) => ({
+        text: marked,
+        meaning: wordAt(question.words, marked)?.meaning ?? "",
+      }));
+      return { type: "cloze", ...question.content, words };
+    }
+    case "translation":
+      return { type: "translation", word, en: question.content.en };
+  }
+}
 
 export type RunView = {
   id: number;
@@ -31,6 +55,8 @@ export type RunView = {
   exp: number;
   coins: number;
   ended: boolean;
+  // Ended higher up than any climb before.
+  record: boolean;
   // Why there is no question although it hasn't ended.
   stop: Stop | null;
   question: AskedQuestion | null;

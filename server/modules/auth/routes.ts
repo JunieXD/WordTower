@@ -87,7 +87,7 @@ export const authRoutes = new Hono<Env>()
   });
 
 export const meRoutes = new Hono<Env>()
-  .put(
+  .post(
     "/password",
     withAccount,
     body(z.object({ now: z.string().max(100), next: Password })),

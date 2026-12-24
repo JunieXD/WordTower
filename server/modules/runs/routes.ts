@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { dayBefore, dayOf } from "../../../shared/day.ts";
 import { Answer } from "../../../shared/schemas.ts";
 import { body, type Env, Id, idParam, query, signedIn, withAccount } from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
@@ -42,8 +43,14 @@ export const runRoutes = new Hono<Env>()
     c.json(await runDetail(c.var.viewer.id, c.req.valid("param").id)),
   );
 
-export const dailyRoutes = new Hono<Env>().get("/", async (c) =>
-  c.json(await dailyOverview(c.var.asker?.id ?? null)),
+export const dailyRoutes = new Hono<Env>().get(
+  "/",
+  query(z.object({ day: z.enum(["today", "yesterday"]).default("today") })),
+  async (c) => {
+    const now = new Date();
+    const day = c.req.valid("query").day === "today" ? now : dayBefore(now);
+    return c.json(await dailyOverview(c.var.asker?.id ?? null, dayOf(day)));
+  },
 );
 
 export const questionRoutes = new Hono<Env>().put(
