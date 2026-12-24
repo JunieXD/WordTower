@@ -8,6 +8,7 @@ import { toast } from "../components/toast.tsx";
 import { Button } from "../components/ui.tsx";
 import { soundIsOn, turnSound } from "../sound.ts";
 import { Ending, Stopped, useSummary } from "./ending.tsx";
+import { useKeys, useSettled } from "./keys.ts";
 import { QuestionView } from "./questions.tsx";
 import { Rate } from "./rate.tsx";
 import { Scene, type SceneHandle } from "./scene.tsx";
@@ -44,19 +45,8 @@ function Fight({ entered }: { entered: RunView }) {
     since.current = performance.now();
   }, []);
 
-  // The option that was chosen can't be pressed any more, so the keyboard goes to what comes next.
-  // But only after a moment: whoever presses twice doesn't mean to skip the explanation, which comes
-  // up between the two.
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    if (!result) return undefined;
-    next.current?.focus({ preventScroll: true });
-    const timer = setTimeout(() => setSettled(true), 350);
-    return () => {
-      clearTimeout(timer);
-      setSettled(false);
-    };
-  }, [result]);
+  useKeys(next);
+  const settled = useSettled(result, next);
 
   async function answer(given: Answer) {
     if (sending || result) return;
@@ -99,31 +89,6 @@ function Fight({ entered }: { entered: RunView }) {
     setResult(null);
     since.current = performance.now();
   }
-
-  // The numbers press the options, Backspace takes the last word back, Enter goes on.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const { target } = event;
-      // Held down since the answer was sent: the explanation is still to be read.
-      if (event.repeat) {
-        if (event.key === "Enter" && target instanceof HTMLButtonElement) event.preventDefault();
-        return;
-      }
-      if (document.querySelector("dialog[open]")) return;
-      if (target instanceof HTMLTextAreaElement && !target.readOnly) return;
-      if (/^(?:[1-4]|Backspace)$/.test(event.key)) {
-        document
-          .querySelector<HTMLButtonElement>(`button[data-key="${event.key}"]:not(:disabled)`)
-          ?.click();
-      } else if (event.key === "Enter" && next.current && !(target instanceof HTMLButtonElement)) {
-        event.preventDefault();
-        next.current.click();
-      }
-    }
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, []);
 
   const summary = useSummary(result?.run.ended === true ? run.id : null);
   const { question, stop } = run;
