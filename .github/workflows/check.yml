@@ -1,0 +1,40 @@
+# For changes other people send in. What goes to main has been through the same on the machine it was
+# written on (scripts/deploy.sh).
+name: Check
+on:
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          cat > .env <<END
+          DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres
+          PUBLIC_URL=http://localhost:5173
+          ECNU_API_KEY=none
+          END
+      - run: pnpm db:migrate
+      - run: pnpm check
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e

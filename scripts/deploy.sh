@@ -23,7 +23,7 @@ echo "== 打包"
 stage=$(mktemp -d)
 trap '/bin/rm -rf "$stage"' EXIT
 git archive HEAD package.json pnpm-lock.yaml pnpm-workspace.yaml server shared db/migrations \
-  scripts/seed.ts scripts/lexicon.ts scripts/stats.ts | tar -x -C "$stage"
+  scripts/seed.ts scripts/lexicon.ts scripts/stats.ts scripts/person.ts | tar -x -C "$stage"
 mkdir -p "$stage/build" && cp -R build/client "$stage/build/client"
 cp deploy/Dockerfile "$stage/"
 # Real files instead of pnpm's links, which don't survive the way.
@@ -81,8 +81,12 @@ REMOTE
 
 echo "== 看看外面能不能打开"
 url=$(ssh "$DEPLOY_HOST" "sed -n 's/^PUBLIC_URL=//p' '$DEPLOY_DIR/.env'")
-curl -fsS -o /dev/null -w "$url %{http_code} %{time_total}s\n" "$url/healthz" || {
+look() { curl -fsS --max-time 20 "$url$1"; }
+# The page of this very build, the script it starts with, and something out of the database.
+script=$(grep -o '/assets/entry[^"]*\.js' build/client/index.html | head -n 1)
+look / | grep -qF "$script" && look "$script" >/dev/null && look /api/daily | grep -q '"ranking"' || {
   # Another version would be no easier to reach.
-  echo "容器是好的，但外面打不开：看反向代理" >&2
+  echo "容器是好的，但外面打开不对：看反向代理，和 docker logs wordtower" >&2
   exit 1
 }
+echo "$url 已经是 $version"
