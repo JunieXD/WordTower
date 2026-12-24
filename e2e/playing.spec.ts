@@ -59,10 +59,14 @@ test("someone new plays a run without an account, to the end, and then another",
   await page.getByLabel(/^新密码/).fill("secret2");
   await page.getByRole("dialog").getByRole("button", { name: "改密码" }).click();
   await expect(page.getByText("密码改好了")).toBeVisible();
+  await page.getByRole("button", { name: "改名字" }).click();
+  await page.getByLabel("用户名").fill(`${name}x`);
+  await page.getByRole("dialog").getByRole("button", { name: "改名字" }).click();
+  await expect(page.getByText(`${name}x`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "退出登录" }).click();
   await page.getByRole("button", { name: "退出", exact: true }).click();
   await page.getByRole("link", { name: "登录或注册" }).click();
-  await page.getByLabel("用户名").fill(name);
+  await page.getByLabel("用户名").fill(`${name}x`);
   await page.getByLabel(/^密码/).fill("wrong-one");
   await page.locator("form").getByRole("button", { name: "登录" }).click();
   await expect(page.getByRole("alert")).toHaveText("用户名或密码不对");

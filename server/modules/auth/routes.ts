@@ -46,20 +46,18 @@ export const skipTitle = createMiddleware(async (c, next) => {
 });
 
 const Password = z.string().min(6, "密码至少 6 位").max(100, "密码太长了");
-const Account = z.object({
-  username: z
-    .string()
-    .trim()
-    .regex(
-      /^[\p{Script=Han}A-Za-z0-9_-]{2,20}$/u,
-      "用户名要 2 到 20 个字，可以用中文、字母、数字、_ 和 -",
-    )
-    // It shows in the ranking.
-    .refine((name) => !/^(?:admin|root|system|wordtower|官方|管理员|客服|系统|游客)/i.test(name), {
-      error: "这个名字不能用，换一个吧",
-    }),
-  password: Password,
-});
+const Username = z
+  .string()
+  .trim()
+  .regex(
+    /^[\p{Script=Han}A-Za-z0-9_-]{2,20}$/u,
+    "用户名要 2 到 20 个字，可以用中文、字母、数字、_ 和 -",
+  )
+  // It shows in the ranking.
+  .refine((name) => !/^(?:admin|root|system|wordtower|官方|管理员|客服|系统|游客)/i.test(name), {
+    error: "这个名字不能用，换一个吧",
+  });
+const Account = z.object({ username: Username, password: Password });
 // Whatever was typed: a name that can't exist is simply wrong.
 const Credentials = z.object({
   username: z.string().trim().min(1, "请填写用户名").max(100),
@@ -110,6 +108,11 @@ export const meRoutes = new Hono<Env>()
       return c.json({ ok: true });
     },
   )
+  .put("/name", withAccount, body(z.object({ username: Username })), async (c) => {
+    const { id } = c.var.viewer;
+    rateLimit(`name:${id}`, 10, DAY);
+    return c.json(await profileOf(await auth.rename(id, c.req.valid("json").username)));
+  })
   .get("/", async (c) => {
     const { asker } = c.var;
     return c.json(asker ? await profileOf(asker) : null);

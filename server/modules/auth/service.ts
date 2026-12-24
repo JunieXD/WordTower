@@ -50,6 +50,11 @@ export async function claim(userId: number, { username, password }: Account): Pr
   return { id: userId, username };
 }
 
+export async function rename(id: number, username: string): Promise<Viewer> {
+  await db.updateTable("users").set({ username }).where("id", "=", id).execute().catch(nameTaken);
+  return { id, username };
+}
+
 // Checked against when there is no such user, so that takes as long as a wrong password.
 const nobody = hashPassword("nobody");
 

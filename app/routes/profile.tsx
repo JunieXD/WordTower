@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { fighterOf } from "../../shared/battle.ts";
 import { levelOf } from "../../shared/level.ts";
 import { SITE } from "../../shared/site.ts";
-import { api, ask, messageOf } from "../api.ts";
+import { api, ask, type Me, messageOf } from "../api.ts";
 import { Claim } from "../components/account-form.tsx";
 import { useConfirm } from "../components/dialog.tsx";
 import { FormDialog } from "../components/form.tsx";
@@ -26,8 +26,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 export default function Profile({ loaderData }: Route.ComponentProps) {
   const [me, setHere] = useState(loaderData.me);
   const [loud, setLoud] = useState(soundIsOn);
-  const [changing, setChanging] = useState(false);
-  const [telling, setTelling] = useState(false);
+  const [asked, setAsked] = useState<"name" | "password" | "message" | null>(null);
   const navigate = useNavigate();
   const { confirm, asking } = useConfirm();
   const { level, exp, need } = levelOf(me.exp);
@@ -130,13 +129,18 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
             <span className="flex-1">音效</span>
             <span className="text-soft">{loud ? "开着" : "关着"}</span>
           </button>
-          <button type="button" className={rowClass} onClick={() => setTelling(true)}>
+          <button type="button" className={rowClass} onClick={() => setAsked("message")}>
             <RowText icon="letter">提意见</RowText>
           </button>
           {!guest && (
-            <button type="button" className={rowClass} onClick={() => setChanging(true)}>
-              <RowText icon="pencil">改密码</RowText>
-            </button>
+            <>
+              <button type="button" className={rowClass} onClick={() => setAsked("name")}>
+                <RowText icon="pencil">改名字</RowText>
+              </button>
+              <button type="button" className={rowClass} onClick={() => setAsked("password")}>
+                <RowText icon="key">改密码</RowText>
+              </button>
+            </>
           )}
           <button type="button" className={rowClass} onClick={() => void leave()}>
             <RowText icon="door">退出登录</RowText>
@@ -144,13 +148,63 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
         </Panel>
       </div>
       {asking}
-      {changing && <NewPassword username={me.username ?? ""} onClose={() => setChanging(false)} />}
-      {telling && (
-        <Message title="提意见" onClose={() => setTelling(false)}>
+      {asked === "name" && (
+        <NewName
+          before={me.username ?? ""}
+          onDone={(after) => {
+            setHere(after);
+            setMe(after);
+          }}
+          onClose={() => setAsked(null)}
+        />
+      )}
+      {asked === "password" && (
+        <NewPassword username={me.username ?? ""} onClose={() => setAsked(null)} />
+      )}
+      {asked === "message" && (
+        <Message title="提意见" onClose={() => setAsked(null)}>
           哪里不好用、想要什么，都可以写。想收到回复，就留个联系方式。
         </Message>
       )}
     </>
+  );
+}
+
+function NewName({
+  before,
+  onDone,
+  onClose,
+}: {
+  before: string;
+  onDone: (me: Me) => void;
+  onClose: () => void;
+}) {
+  const [username, setUsername] = useState(before);
+  async function change() {
+    onDone(await ask(api.me.name.$put({ json: { username } })));
+    toast("改好了，以后用新名字登录");
+    onClose();
+  }
+  return (
+    <FormDialog
+      title="改名字"
+      submit="改名字"
+      ready={username.trim() !== "" && username.trim() !== before}
+      send={change}
+      onClose={onClose}
+    >
+      <Field
+        label="用户名"
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        required
+        maxLength={20}
+        hint="2 到 20 个字，会显示在排行榜上"
+        value={username}
+        onChange={(event) => setUsername(event.target.value)}
+      />
+    </FormDialog>
   );
 }
 

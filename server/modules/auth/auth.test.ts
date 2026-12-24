@@ -39,6 +39,27 @@ test.each(["a", "two words", "x".repeat(21), "<b>", "", "Admin1", "管理员", "
   },
 );
 
+test("another name, to sign in with from then on", async () => {
+  const api = visitor();
+  await ok(api.auth.register.$post(account("before")));
+  await ok(visitor().auth.register.$post(account("Taken")));
+  const rename = (username: string) => api.me.name.$put({ json: { username } });
+  expect(await refusal(rename("taken"))).toBe("409 name_taken");
+  expect(await refusal(rename("管理员"))).toBe("400 invalid_request");
+  expect(await ok(rename(" after "))).toMatchObject({ username: "after" });
+  expect(await ok(api.me.$get())).toMatchObject({ username: "after" });
+  // One's own in other letters isn't taken.
+  expect(await ok(rename("After"))).toMatchObject({ username: "After" });
+  expect(await refusal(visitor().auth.login.$post(account("before")))).toBe("401 wrong_password");
+  await ok(visitor().auth.login.$post(account("after")));
+
+  const guest = visitor();
+  await ok(guest.auth.guest.$post());
+  expect(await refusal(guest.me.name.$put({ json: { username: "nobody1" } }))).toBe(
+    "403 account_needed",
+  );
+});
+
 test("a new password signs out everywhere else", async () => {
   const [here, there] = [visitor(), visitor()];
   await ok(here.auth.register.$post(account("changer")));

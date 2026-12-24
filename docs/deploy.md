@@ -30,7 +30,7 @@ docker exec wordtower node scripts/stats.ts   # 在服务器上：最近七天�
 
 ## 帮别人处理账号
 
-忘了密码、名字不合适、要注销，都在服务器上处理。大家留的话在 `scripts/stats.ts` 的最后。换密码之前先核实是不是本人：对方说的词库名字、最高层数，和下面第一条查到的对不对得上。
+忘了密码、名字不合适、要注销，都在服务器上处理（记得密码的人自己能在“我的”里改密码和名字）。大家留的话在 `scripts/stats.ts` 的最后。换密码之前先核实是不是本人：对方说的词库名字、最高层数，和下面第一条查到的对不对得上。
 
 ```bash
 docker exec wordtower node scripts/person.ts 小明                  # 看看这个人
