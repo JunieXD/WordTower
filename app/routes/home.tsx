@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useRevalidator } from "react-router";
+import { canAfford } from "../../shared/battle.ts";
 import { dayOf, nextDayStart } from "../../shared/day.ts";
 import { api, ask } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
@@ -103,6 +104,9 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
         <Link to="/upgrade" className={rowClass}>
           <RowText icon="coin" value={me.coins}>
             金币
+            {canAfford(me.levels, me.coins) && (
+              <span className="ml-3 text-sm text-gold">够强化了</span>
+            )}
           </RowText>
         </Link>
         {me.learned === 0 && (

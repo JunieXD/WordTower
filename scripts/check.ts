@@ -76,8 +76,8 @@ export async function checkContext(
     system: `你在做一道英语阅读题，顺便看看题目有没有毛病。只输出 JSON：{"answer":"A","also":["C"],"sense":true,"story":true}
 - answer：短文里用【】标出的词在这里是哪个意思，选一个字母。
 - also：其余三个选项里，和你选的意思相近，或者放进短文同样说得通的，写出它们的字母；一个都没有就写 []。
-- sense：你选的意思，词典释义里有没有，意思相近也算有。
-- story：短文是否通顺，情节前后连贯，没有自相矛盾。`,
+- sense：你选的意思是不是标出的词在这里的准确译法，词性也对，而且是平常的说法。过时的、拗口的、词典里凑数的译法（honest 译成坦直的，survival 译成残存）都算 false。
+- story：短文是否通顺，情节前后连贯，没有自相矛盾，没有语法错误。`,
     user: `短文：${story.replaceAll("[[", "【").replaceAll("]]", "】")}\n单词：${entry.text}\n词典释义：${entry.meaning}\n${options.map((option, i) => `${letters[i] ?? ""}. ${option}`).join("\n")}`,
     schema: z.object({
       answer: z.string(),
@@ -92,7 +92,7 @@ export async function checkContext(
   if (value.also.some((letter) => distractors.includes(optionAt(letter) ?? ""))) {
     return no("别的选项也说得通");
   }
-  if (!value.sense) return no("词典里没有这个意思");
+  if (!value.sense) return no("答案的译法不好");
   if (!value.story) return no("故事不通顺");
   return { ok: true, content: { story, meaning, distractors, why } };
 }
