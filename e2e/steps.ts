@@ -6,8 +6,12 @@ export const test = base.extend<{ page: Page }>({
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
     page.on("console", (message) => {
-      // The browser's own note of a request that was refused, which some tests are about.
-      if (message.type() === "error" && !message.text().startsWith("Failed to load resource"))
+      // The browser's own notes of a request that was refused, which some tests are about, and of a
+      // font that was still on its way when the page was left.
+      if (
+        message.type() === "error" &&
+        !/^Failed to load resource|downloadable font: download failed/.test(message.text())
+      )
         problems.push(message.text());
     });
     await use(page);
