@@ -1,7 +1,7 @@
 // Makes the database say what the dictionary and the question bank say, data/words.jsonl and
-// data/bank/. Run again, it adds what is new and takes back what is gone. Questions the bank no
-// longer has aren't asked any more, unless it has them again; those who had them still find them in
-// their history.
+// data/bank/. Run again, it adds what is new and takes back what is gone: questions the bank no
+// longer has aren't asked any more, unless it has them again, and go for good the next time, except
+// that those who had them still find them in their history.
 import { existsSync, readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { z } from "zod";
@@ -81,6 +81,17 @@ async function turn(trx: Executor, ids: number[], retired: boolean) {
 }
 
 const Kept = Question.and(z.object({ words: z.array(z.string()) }));
+
+// What was taken back the last time, but for what someone has had. Not what is taken back now: the
+// site is still asking it.
+async function forgetOld(trx: Executor) {
+  await sql`DELETE FROM questions q
+    WHERE NOT EXISTS (SELECT 1 FROM question_words WHERE question_id = q.id AND NOT retired)
+      AND NOT EXISTS (SELECT 1 FROM answers WHERE question_id = q.id)
+      AND NOT EXISTS (SELECT 1 FROM runs WHERE question_id = q.id)
+      AND NOT EXISTS (SELECT 1 FROM daily_questions WHERE question_id = q.id)
+      AND NOT EXISTS (SELECT 1 FROM question_feedback WHERE question_id = q.id)`.execute(trx);
+}
 
 async function putQuestions(trx: Executor, idOf: IdOf) {
   // PostgreSQL writes jsonb its own way, so what is compared is what it makes of each.
@@ -178,6 +189,7 @@ await migrate();
 await db.transaction().execute(async (trx) => {
   const idOf = await putWords(trx);
   const forms = await putForms(trx, idOf);
+  await forgetOld(trx);
   const { added, back, gone } = await putQuestions(trx, idOf);
   await putLibraries(trx, idOf);
   console.log(
