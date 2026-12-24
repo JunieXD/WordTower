@@ -126,9 +126,9 @@ function Row({ entry }: { entry: Entry }) {
         {entry.rank}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate">
-          {entry.name}
-          {entry.mine && <span className="ml-2 text-sm text-link">我</span>}
+        <span className="flex items-baseline gap-2">
+          <span className="truncate">{entry.name}</span>
+          {entry.mine && <span className="text-sm text-link">我</span>}
         </span>
         <span className="block text-sm text-soft">
           {time} 到达{!entry.ended && "，还在爬"}

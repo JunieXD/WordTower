@@ -71,7 +71,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
               </p>
             </div>
           </div>
-          <dl className="grid grid-cols-3 gap-x-3 gap-y-5 p-5">
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-5 p-5 sm:grid-cols-3">
             <Stat icon="heart" name="血量">
               {maxHp}
             </Stat>
