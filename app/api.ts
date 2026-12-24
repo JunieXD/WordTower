@@ -2,13 +2,16 @@ import { hc, type InferResponseType } from "hono/client";
 import type { Api } from "../server/app.ts";
 import { toast } from "./components/toast.tsx";
 
-// The whole reply, or null: a connection may also die in the middle of one.
+// The whole reply, or null. A connection may also die in the middle of one, about which Safari says
+// nothing, and a network that wants people to sign in first has a page of its own for an answer.
 async function attempt(request: Request, tooLong: number) {
   const late = new AbortController();
   const timer = setTimeout(() => late.abort(), tooLong);
   try {
     const reply = await fetch(request.clone(), { signal: late.signal });
-    return new Response(await reply.blob(), reply);
+    const text = await reply.text();
+    if (reply.ok) JSON.parse(text);
+    return new Response(text, reply);
   } catch {
     return null;
   } finally {

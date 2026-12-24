@@ -5,8 +5,9 @@ test("an answer gets there although the network fails, and counts once", async (
   await register(page);
   await pick(page, "cet4");
   await expect(page.getByText("100/100")).toBeVisible();
-  // First a proxy without a server behind it, then a reply that is lost on the way. Meanwhile it
-  // shows which one was pressed, and pressing it again does nothing.
+  // First a proxy without a server behind it, then a reply that is lost on the way, then one of which
+  // only half gets there. Meanwhile it shows which one was pressed, and pressing it again does
+  // nothing.
   let tries = 0;
   await page.route("**/answers", async (route) => {
     tries++;
@@ -14,15 +15,16 @@ test("an answer gets there although the network fails, and counts once", async (
     else if (tries === 2) {
       await route.fetch();
       await route.abort();
-    } else await route.continue();
+    } else if (tries === 3) await route.fulfill({ status: 200, body: '{"no":1,"corr' });
+    else await route.continue();
   });
   const wrong = page.getByRole("button", { name: /甲$/ });
   await wrong.click();
   await expect(wrong).toHaveClass(/key-main/);
   await wrong.click({ force: true });
   await expect(page.getByText("网络不太稳，正在重试")).toBeVisible();
-  await expect(goOn(page)).toBeVisible();
-  expect(tries).toBe(3);
+  await expect(goOn(page)).toBeVisible({ timeout: 10_000 });
+  expect(tries).toBe(4);
   await page.unroute("**/answers");
 
   // And with no network at all for a moment.
@@ -40,7 +42,10 @@ test("a page that can't get what it shows says so while it tries again", async (
   await register(page);
   let lost = 0;
   await page.route("**/api/me", async (route) => {
-    if (lost++ < 2) await route.abort();
+    lost++;
+    // The network of a hotel, which has something else to show first.
+    if (lost === 1) await route.fulfill({ status: 200, body: "<html>请先登录</html>" });
+    else if (lost === 2) await route.abort();
     else await route.continue();
   });
   await page.goto("/history");

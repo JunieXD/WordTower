@@ -13,7 +13,11 @@ for (const path of more ? ["/api/me", more] : ["/api/me"]) {
   const late = new AbortController();
   const timer = setTimeout(() => late.abort(), 8000);
   window.early[path] = fetch(path, { signal: late.signal })
-    .then(async (reply) => new Response(await reply.blob(), reply))
+    .then(async (reply) => {
+      const text = await reply.text();
+      if (reply.ok) JSON.parse(text);
+      return new Response(text, reply);
+    })
     .catch(() => null)
     .finally(() => clearTimeout(timer));
 }
