@@ -50,7 +50,7 @@ pnpm e2e      # 构建后在 Playwright 自带的 Chromium 里走主要流程，
 都放在 `data/`，不入库。
 
 1. 从 [ECDICT](https://github.com/skywind3000/ECDICT) 下载 `ecdict.csv`，整理成词典：
-   `python3 scripts/words.py data/ecdict/ecdict.csv data/words.jsonl`
+   `python3 scripts/words.py data/ecdict/ecdict.csv data/words.jsonl data/word-order.json`。最后一个文件记着哪些词要把常用的词性排到前面（页面很多地方只显示第一行释义），没有它也能跑。
 2. 出题。`scripts/fill.ts` 可以随时停下再接着跑，第二个参数写 `core` 就只做中考到考研的词，第三个参数是最多花多少 credits。它一次只问一道，所以慢：每分钟十来道。现有的四万多道是 2026-12 用更多并发做的，花了约 2000 credits。
    ```bash
    node --env-file=.env scripts/fill.ts pairs all 2000      # 每词一道猜词、一道翻译

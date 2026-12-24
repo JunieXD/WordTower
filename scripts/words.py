@@ -1,36 +1,105 @@
-import csv, sys, re, json, collections
-src, out = sys.argv[1], sys.argv[2]
-csv.field_size_limit(10**9)
-rows = {}
-for r in csv.DictReader(open(src, encoding="utf-8")):
-    w = r["word"].strip(); num = lambda k: int(r[k]) if r[k].strip().isdigit() else 0
-    r["_n"] = {k: num(k) for k in ("collins", "oxford", "bnc", "frq")}
-    if w in rows and not (r["tag"] and not rows[w]["tag"]): continue
-    rows[w] = r
-plain = re.compile(r"^[A-Za-z]+(?:-[A-Za-z]+)*$")
-def forms(x):
-    d = {}
-    for p in x.split("/"):
-        if ":" in p: k, v = p.split(":", 1); d.setdefault(k, v.strip())
-    return d
-stat = collections.Counter(); keep = []
-for w, r in rows.items():
-    n, tag = r["_n"], r["tag"].split()
-    if not r["translation"].strip() or not plain.match(w) and w not in ("B.C.", "A.D."): stat["无释义或非单词"] += bool(tag); continue
-    rank = min([x for x in (n["bnc"], n["frq"]) if x] or [0]); ex = forms(r["exchange"])
-    infl = ex.get("0") and ex["0"].lower() != w.lower() and ex["0"] in rows
-    if not tag and (not (rank or n["collins"] or n["oxford"]) or infl): continue
-    stat["标签词" if tag else "扩展词"] += 1; stat["标签词是别的词的变形"] += bool(tag and infl)
-    keep.append((w, r, tag, rank, ex))
-print(dict(stat)); print("标签", collections.Counter(t for _, _, tag, _, _ in keep for t in tag).most_common())
-print("核心五档并集", sum(1 for k in keep if set(k[2]) & {"zk", "gk", "cet4", "cet6", "ky"}), "大写开头的标签词", sum(1 for k in keep if k[2] and k[0] != k[0].lower()))
-print("例:", [(k[0], k[2], k[3], k[4]) for k in keep if k[0] in ("go", "discover", "lethargic", "found", "Moscow", "sound")])
-print("标签变形词例:", [(k[0], k[4].get("0")) for k in keep if k[2] and k[4].get("0") and k[4]["0"] != k[0]][:25])
-def clean(t):
-    ls = [l.strip() for l in t.replace("\\r", "").replace("\\n", "\n").split("\n")]
-    ls = [l for l in ls if l and not l.startswith("[网络]")] or [l.replace("[网络]", "").strip() for l in ls if l]
-    return "\n".join(ls)[:400]
-with open(out, "w", encoding="utf-8") as f:
-    for w, r, tag, rank, ex in sorted(keep, key=lambda k: (not k[2], k[3] or 10**6, k[0])):
-        fs = sorted({v for k, v in ex.items() if k in "pdi3rts" and v and v.lower() != w.lower() and plain.match(v)})
-        f.write(json.dumps({"text": w, "phonetic": r["phonetic"].strip(), "meaning": clean(r["translation"]), "rank": rank or None, "tags": tag, "forms": fs, "core": bool(r["_n"]["oxford"])}, ensure_ascii=False) + "\n")
+"""Makes the dictionary out of ECDICT: the words of the exams, and of the others those common enough
+to have a place by frequency.
+
+    python3 scripts/words.py data/ecdict/ecdict.csv data/words.jsonl [data/word-order.json]
+
+ECDICT has the meanings of a word by its kinds (n., vt., …), not the common one first, which is the
+one the pages show. The last file says in which order they should stand, for the words where that
+makes a difference: {"want": [2, 3, 1]}.
+"""
+
+import csv
+import json
+import re
+import sys
+
+WORD = re.compile(r"^[A-Za-z]+(?:-[A-Za-z]+)*$")
+# Written with full stops, but in the word lists of the exams.
+ODD = ("B.C.", "A.D.")
+# Which of ECDICT's marks are forms of the word itself: past, participles, plural and so on.
+FORMS = "pdi3rts"
+
+
+def number(text):
+    text = text.strip()
+    return int(text) if text.isdigit() else 0
+
+
+def read(path):
+    """Every word once: of two entries the one an exam has."""
+    entries = {}
+    csv.field_size_limit(10**9)
+    with open(path, encoding="utf-8") as file:
+        for entry in csv.DictReader(file):
+            word = entry["word"].strip()
+            before = entries.get(word)
+            if before is None or (entry["tag"] and not before["tag"]):
+                entries[word] = entry
+    return entries
+
+
+def exchange(entry):
+    """ "p:went/d:gone" as {"p": "went", "d": "gone"}."""
+    parts = [part.split(":", 1) for part in entry["exchange"].split("/") if ":" in part]
+    # The first of each counts.
+    return {mark: form.strip() for mark, form in reversed(parts)}
+
+
+def meaning_of(entry, order):
+    lines = entry["translation"].replace("\\r", "").replace("\\n", "\n").split("\n")
+    lines = [line.strip() for line in lines if line.strip()]
+    # What was found on the web only when there is nothing else.
+    lines = [line for line in lines if not line.startswith("[网络]")] or [
+        line.replace("[网络]", "").strip() for line in lines
+    ]
+    text = "\n".join(lines)[:400]
+    if not order:
+        return text
+    lines = text.split("\n")
+    # Those of the trades, "[计] 工作簿", weren't put in order and stay at the end.
+    main = [line for line in lines if not line.startswith("[")]
+    return "\n".join([main[i - 1] for i in order] + [line for line in lines if line.startswith("[")])
+
+
+def main(source, target, orders=None):
+    entries = read(source)
+    order = {}
+    if orders:
+        with open(orders, encoding="utf-8") as file:
+            order = json.load(file)
+
+    kept = []
+    for word, entry in entries.items():
+        if not entry["translation"].strip() or not (WORD.match(word) or word in ODD):
+            continue
+        tags = entry["tag"].split()
+        rank = min([n for n in (number(entry["bnc"]), number(entry["frq"])) if n], default=0)
+        others = exchange(entry)
+        base = others.get("0", "")
+        is_form = base != "" and base.lower() != word.lower() and base in entries
+        common = rank or number(entry["collins"]) or number(entry["oxford"])
+        if not tags and (not common or is_form):
+            continue
+        forms = {others[mark] for mark in FORMS if others.get(mark)}
+        kept.append(
+            {
+                "text": word,
+                "phonetic": entry["phonetic"].strip(),
+                "meaning": meaning_of(entry, order.get(word)),
+                "rank": rank or None,
+                "tags": tags,
+                "forms": sorted(
+                    form for form in forms if form.lower() != word.lower() and WORD.match(form)
+                ),
+            }
+        )
+
+    # The words of the exams first, the common before the rare.
+    kept.sort(key=lambda row: (not row["tags"], row["rank"] or 10**6, row["text"]))
+    with open(target, "w", encoding="utf-8") as file:
+        for row in kept:
+            file.write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(f"{len(kept)} 个词，其中考试词 {sum(1 for row in kept if row['tags'])} 个")
+
+
+main(*sys.argv[1:])
