@@ -288,6 +288,28 @@ test("new words are asked about in stories, those that have stayed also as trans
   expect(await types(false)).toEqual(["context"]);
 });
 
+test("a word is first asked about in its most common meaning", async () => {
+  const { id: meanings, words: many } = await addLibrary("many", wordsOf("many", 12));
+  const { id } = await player([meanings]);
+  const again = new Set<number>();
+  for (const word of many) {
+    const content = {
+      story: `A [[${word.text}]].`,
+      meaning: "别的",
+      distractors: ["甲", "乙", "丙"],
+    };
+    const other = await addQuestion("context", [word.id], { ...content, why: "" });
+    await db
+      .updateTable("question_words")
+      .set({ place: 2 })
+      .where("question_id", "=", other)
+      .execute();
+    again.add(other);
+  }
+  const next = () => db.transaction().execute((trx) => nextQuestion(trx, id, false, () => 0.5));
+  for (let i = 0; i < 20; i++) expect(again.has((await next()) ?? 0)).toBe(false);
+});
+
 test("of the words due the one nearest to being forgotten comes first, and none twice in a row", async () => {
   const { api, id } = await player([library]);
   let run = await enter(api);
@@ -750,6 +772,22 @@ test("the daily challenge asks everyone the same, once a day, and ranks them", a
     mine: null,
   });
   expect(await enter(ann.api, true)).toMatchObject({ day: "2030-05-06", floor: 1 });
+});
+
+const stories = () => db.updateTable("question_words").where("type", "=", "context");
+
+test("a story of the day is about a word's most common meaning", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-08-01T12:00:00+08:00") });
+  // Of all words only one is still asked about so.
+  const [only] = words;
+  await stories()
+    .set({ place: 2 })
+    .where("word_id", "!=", only?.id ?? 0)
+    .execute();
+  const { api } = await player();
+  const { question } = await enter(api, true);
+  await stories().set({ place: 1 }).execute();
+  expect(question).toMatchObject({ type: "context", word: only?.text });
 });
 
 test("a challenge still open at six is over", async () => {

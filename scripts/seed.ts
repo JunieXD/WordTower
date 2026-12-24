@@ -102,24 +102,33 @@ await db.transaction().execute(async (trx) => {
       .filter(Boolean)
       .map((line) => Kept.parse(JSON.parse(line)));
     const bank = new Set<string>();
+    // The order they were written in, word by word.
+    const order: { question: string; word: number; place: number }[] = [];
+    const places = new Map<number, number>();
     for (let i = 0; i < questions.length; i += 500) {
       const part = questions.slice(i, i + 500);
       const { rows: normal } = await sql<{ content: string }>`
         SELECT c::jsonb::text AS content
         FROM unnest(${part.map((q) => JSON.stringify(q.content))}::text[]) WITH ORDINALITY AS t(c, n)
         ORDER BY n`.execute(trx);
-      const fresh = part.filter((_, k) => {
+      const fresh = part.filter((q, k) => {
         const content = normal[k]?.content ?? "";
         const known = bank.has(content) || idOfContent.has(content);
         bank.add(content);
+        for (const word of q.words.map(idOf)) {
+          const place = (places.get(word) ?? 0) + 1;
+          places.set(word, place);
+          order.push({ question: content, word, place });
+        }
         return !known;
       });
       if (fresh.length === 0) continue;
       const inserted = await trx
         .insertInto("questions")
         .values(fresh.map((q) => ({ type: q.type, content: JSON.stringify(q.content) })))
-        .returning("id")
+        .returning(["id", sql<string>`content::text`.as("content")])
         .execute();
+      for (const { id, content } of inserted) idOfContent.set(content, id);
       await trx
         .insertInto("question_words")
         .values(
@@ -134,6 +143,15 @@ await db.transaction().execute(async (trx) => {
         .execute();
       added += fresh.length;
     }
+    await sql`
+      UPDATE question_words qw SET place = o.place
+      FROM unnest(
+        ${order.map((o) => idOfContent.get(o.question) ?? 0)}::int[],
+        ${order.map((o) => o.word)}::int[],
+        ${order.map((o) => o.place)}::int[]) AS o(question_id, word_id, place)
+      WHERE qw.question_id = o.question_id AND qw.word_id = o.word_id AND qw.place <> o.place`.execute(
+      trx,
+    );
     const idsOf = (inBank: boolean) =>
       there.filter((q) => q.type === type && bank.has(q.content) === inBank).map(({ id }) => id);
     gone += await turn(trx, idsOf(false), true);

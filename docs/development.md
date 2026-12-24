@@ -56,7 +56,7 @@ pnpm e2e      # 构建后在 Playwright 自带的 Chromium 里走主要流程，
    PER_TAG=140 node --env-file=.env scripts/fill.ts cloze all 1000   # 完形，每个考试大约 140 篇
    node --env-file=.env scripts/fill.ts contexts all 2000   # 每词再来一道猜词，场景不同
    ```
-3. 写进数据库：`pnpm db:seed`。可以重复运行：补上新的，题库文件里已经删掉或改掉的题不再出，答过的人在历史里还能看到。
+3. 写进数据库：`pnpm db:seed`。可以重复运行：补上新的，题库文件里已经删掉或改掉的题不再出，答过的人在历史里还能看到。同一个词的几道题，文件里排在前面的先考，所以第一道要考最常用的意思，补题往后加。
 
 服务器自己不出题。没有题的词在自建词库里会标出来，不会考到。
 

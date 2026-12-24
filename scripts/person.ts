@@ -23,6 +23,12 @@ const person = await db
       .select(({ fn }) => fn.max("a.answered_at").as("last"))
       .whereRef("a.user_id", "=", "u.id")
       .as("last_answer"),
+    // To tell by whether someone is who they say, before giving them a new password.
+    eb
+      .selectFrom("libraries as l")
+      .select(sql<string>`string_agg(l.name, '、')`.as("names"))
+      .whereRef("l.owner_id", "=", "u.id")
+      .as("libraries"),
   ])
   .where(sql`lower(username)`, "=", name.toLowerCase())
   .executeTakeFirst();

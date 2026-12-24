@@ -6,6 +6,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import { authRoutes, meRoutes, whoAsks } from "./modules/auth/routes.ts";
 import { libraryRoutes } from "./modules/libraries/routes.ts";
+import { messageRoutes } from "./modules/messages/routes.ts";
 import { dailyRoutes, questionRoutes, runRoutes } from "./modules/runs/routes.ts";
 import { wordRoutes } from "./modules/words/routes.ts";
 import { db } from "./platform/db.ts";
@@ -35,6 +36,7 @@ const api = new Hono<Env>()
   .route("/runs", runRoutes)
   .route("/daily", dailyRoutes)
   .route("/questions", questionRoutes)
+  .route("/messages", messageRoutes)
   // What went wrong in someone's browser (app/report.ts).
   .post(
     "/trouble",

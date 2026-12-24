@@ -43,4 +43,14 @@ const { rows: reports } = await sql<Record<string, unknown>>`
   WHERE f.report IS NOT NULL ORDER BY f.updated_at DESC LIMIT 15`.execute(db);
 console.log("最近报错的题");
 console.table(reports);
+
+const { rows: messages } = await sql<{ at: string; who: string; text: string }>`
+  SELECT to_char(m.created_at AT TIME ZONE 'Asia/Shanghai', 'MM-DD HH24:MI') AS at,
+    coalesce(u.username, '游客 ' || u.id, '没登录的人') AS who, m.text
+  FROM messages m LEFT JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT 20`.execute(db);
+console.log("最近的意见");
+// In one line, whatever they put into it.
+for (const { at, who, text } of messages) {
+  console.log(`${at} ${who}：${text.replace(/\p{Cc}+/gu, " ")}`);
+}
 await db.destroy();

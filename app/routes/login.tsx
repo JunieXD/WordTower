@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, redirect, useNavigate } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, type Me } from "../api.ts";
-import { AccountForm } from "../components/account-form.tsx";
+import { type Account, AccountForm } from "../components/account-form.tsx";
+import { Message } from "../components/message.tsx";
 import { Panel } from "../components/ui.tsx";
 import { refreshMe, setMe } from "../session.ts";
 import type { Route } from "./+types/login.ts";
@@ -17,18 +18,26 @@ export const meta: Route.MetaFunction = () => [{ title: `登录 - ${SITE}` }];
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const next = nextFrom(request.url);
-  if (await refreshMe()) throw redirect(next);
-  return { next };
+  const me = await refreshMe();
+  if (me && me.username !== null) throw redirect(next);
+  // Someone who plays without an account may have one from before.
+  return { next, guest: me !== null };
 }
 
-export default function Login({ loaderData: { next } }: Route.ComponentProps) {
+export default function Login({ loaderData: { next, guest } }: Route.ComponentProps) {
   const [fresh, setFresh] = useState(false);
+  const [asking, setAsking] = useState(false);
   const navigate = useNavigate();
 
+  function send(json: Account) {
+    if (!fresh) return ask(api.auth.login.$post({ json }));
+    // With what they have done so far.
+    return ask(guest ? api.auth.claim.$post({ json }) : api.auth.register.$post({ json }));
+  }
   function done(me: Me) {
     setMe(me);
     // Someone new has no words to learn yet.
-    void navigate(fresh ? "/library?first=1" : next, { replace: true });
+    void navigate(fresh && !guest ? "/library?first=1" : next, { replace: true });
   }
 
   return (
@@ -54,17 +63,33 @@ export default function Login({ loaderData: { next } }: Route.ComponentProps) {
           ))}
         </div>
         <div className="p-6">
+          {guest && (
+            <p className="mb-5 text-soft">
+              {fresh ? "注册后，刚才试玩的进度都在。" : "登录后，刚才试玩的进度不会带过去。"}
+            </p>
+          )}
           <AccountForm
             key={String(fresh)}
             fresh={fresh}
             submit={fresh ? "注册" : "登录"}
-            send={(json) =>
-              ask(fresh ? api.auth.register.$post({ json }) : api.auth.login.$post({ json }))
-            }
+            send={send}
             onDone={done}
           />
+          {!fresh && (
+            <p className="mt-5 text-soft">
+              忘了密码？
+              <button type="button" onClick={() => setAsking(true)} className="linked p-1">
+                找人帮忙
+              </button>
+            </p>
+          )}
         </div>
       </Panel>
+      {asking && (
+        <Message title="忘了密码" onClose={() => setAsking(false)}>
+          写下用户名、联系方式，和能认出是你的事，比如自己建的词库叫什么、最高爬到第几层。核对以后人工帮你换新密码。
+        </Message>
+      )}
     </main>
   );
 }

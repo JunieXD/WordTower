@@ -57,6 +57,13 @@ export interface LibraryWords {
   word_id: number;
 }
 
+export interface Messages {
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  text: string;
+  user_id: number | null;
+}
+
 export interface ModelUsage {
   calls: number;
   credits: number;
@@ -80,6 +87,7 @@ export interface Questions {
 }
 
 export interface QuestionWords {
+  place: Generated<number>;
   question_id: number;
   retired: Generated<boolean>;
   type: string;
@@ -167,6 +175,7 @@ export interface DB {
   daily_questions: DailyQuestions;
   libraries: Libraries;
   library_words: LibraryWords;
+  messages: Messages;
   model_usage: ModelUsage;
   question_feedback: QuestionFeedback;
   question_words: QuestionWords;

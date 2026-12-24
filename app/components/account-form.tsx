@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { type Me, messageOf } from "../api.ts";
+import { Link } from "react-router";
+import { api, ask, type Me, messageOf } from "../api.ts";
+import { setMe } from "../session.ts";
 import { Icon } from "./icon.tsx";
 import { Button, Field, Notice } from "./ui.tsx";
 
@@ -64,7 +66,7 @@ export function AccountForm({
         maxLength={100}
         value={password}
         onChange={(event) => setPassword(event.target.value)}
-        {...(fresh && { hint: "至少 6 位。目前不能找回密码，请记好" })}
+        {...(fresh && { hint: "至少 6 位。请记好，忘了只能找人工换" })}
       />
       <label className="flex cursor-pointer items-center gap-3 text-soft">
         <input
@@ -84,5 +86,29 @@ export function AccountForm({
         {submit}
       </Button>
     </form>
+  );
+}
+
+// For someone playing without an account: makes one of all they have done so far, or leads to the
+// one they have from before.
+export function Claim({ submit, onDone }: { submit: string; onDone: (me: Me) => void }) {
+  return (
+    <>
+      <AccountForm
+        fresh
+        submit={submit}
+        send={(json) => ask(api.auth.claim.$post({ json }))}
+        onDone={(me) => {
+          setMe(me);
+          onDone(me);
+        }}
+      />
+      <p className="mt-5 text-soft">
+        已经有账号？
+        <Link to="/login" className="linked p-1">
+          登录
+        </Link>
+      </p>
+    </>
   );
 }

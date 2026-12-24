@@ -5,13 +5,13 @@ import { DAILY_QUESTIONS, type Stop } from "../../shared/limits.ts";
 import { markedWords } from "../../shared/question.ts";
 import type { RunView } from "../../shared/run.ts";
 import { type Answered, api, ask, type Me, type RunDetail } from "../api.ts";
-import { AccountForm } from "../components/account-form.tsx";
+import { Claim } from "../components/account-form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Lately } from "../components/lately.tsx";
 import { Say } from "../components/say.tsx";
 import { Button, ButtonLink, Panel } from "../components/ui.tsx";
 import { sensesOf } from "../components/word.tsx";
-import { refreshMe, setMe } from "../session.ts";
+import { refreshMe } from "../session.ts";
 
 // What is below the fight when nothing is asked: a run is over, or has to wait.
 
@@ -46,15 +46,7 @@ export function Stopped({ run, stop }: { run: RunView; stop: Stop }) {
         <p className="mb-5">
           你爬到了第 {run.floor} 层。注册后从这里接着爬，学过的词、金币和等级都留着。
         </p>
-        <AccountForm
-          fresh
-          submit="接着爬"
-          send={(json) => ask(api.auth.claim.$post({ json }))}
-          onDone={(after) => {
-            setMe(after);
-            void revalidate();
-          }}
-        />
+        <Claim submit="接着爬" onDone={() => void revalidate()} />
       </Panel>
     </Below>
   );

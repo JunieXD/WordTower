@@ -206,6 +206,19 @@ const ICONS = {
     .TTTTTTTTTT.
     .UUUUUUUUUU.
     ............`,
+  letter: `
+    ............
+    ............
+    .LLLLLLLLLL.
+    .LTLLLLLLTL.
+    .LLTLLLLTLL.
+    .LLLTLLTLLL.
+    .LLLLTTLLLL.
+    .LLLLLLLLLL.
+    .LLLLLLLLLL.
+    .TTTTTTTTTT.
+    ............
+    ............`,
   door: `
     ..DDDDDDDD..
     .DTTTTTTTTD.

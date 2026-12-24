@@ -4,9 +4,10 @@ import { fighterOf } from "../../shared/battle.ts";
 import { levelOf } from "../../shared/level.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf } from "../api.ts";
-import { AccountForm } from "../components/account-form.tsx";
+import { Claim } from "../components/account-form.tsx";
 import { Dialog, useConfirm } from "../components/dialog.tsx";
 import { Icon } from "../components/icon.tsx";
+import { Message } from "../components/message.tsx";
 import { toast } from "../components/toast.tsx";
 import {
   Button,
@@ -35,6 +36,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
   const [me, setHere] = useState(loaderData.me);
   const [loud, setLoud] = useState(soundIsOn);
   const [changing, setChanging] = useState(false);
+  const [telling, setTelling] = useState(false);
   const navigate = useNavigate();
   const { confirm, asking } = useConfirm();
   const { level, exp, need } = levelOf(me.exp);
@@ -107,13 +109,10 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
               {me.left > 0 ? `不注册还能玩 ${me.left} 题。` : "不注册能玩的题已经用完了。"}
               注册后进度都在，能参加每日挑战、自建词库，换手机也能接着爬。
             </p>
-            <AccountForm
-              fresh
+            <Claim
               submit="注册"
-              send={(json) => ask(api.auth.claim.$post({ json }))}
               onDone={(after) => {
                 setHere(after);
-                setMe(after);
                 toast("注册好了");
               }}
             />
@@ -140,6 +139,9 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
             <span className="flex-1">音效</span>
             <span className="text-soft">{loud ? "开着" : "关着"}</span>
           </button>
+          <button type="button" className={rowClass} onClick={() => setTelling(true)}>
+            <RowText icon="letter">提意见</RowText>
+          </button>
           {!guest && (
             <button type="button" className={rowClass} onClick={() => setChanging(true)}>
               <RowText icon="pencil">改密码</RowText>
@@ -152,6 +154,11 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
       </div>
       {asking}
       {changing && <NewPassword username={me.username ?? ""} onClose={() => setChanging(false)} />}
+      {telling && (
+        <Message title="提意见" onClose={() => setTelling(false)}>
+          哪里不好用、想要什么，都可以写。想收到回复，就留个联系方式。
+        </Message>
+      )}
     </>
   );
 }

@@ -28,7 +28,8 @@ async function first(query: ReturnType<typeof sql<{ question_id: number }>>, trx
   return (await query.execute(trx)).rows[0]?.question_id ?? null;
 }
 
-// Of a word's questions, one they haven't had, or else had longest ago.
+// Of a word's questions, one they haven't had, the most common meaning first, or else the one they
+// had longest ago.
 function questionOf(userId: number, type: QuestionType, wordId: number) {
   return sql<{ question_id: number }>`
     SELECT qw.question_id
@@ -38,7 +39,7 @@ function questionOf(userId: number, type: QuestionType, wordId: number) {
       WHERE a.user_id = ${userId} AND a.question_id = qw.question_id
     ) seen ON true
     WHERE qw.word_id = ${wordId} AND qw.type = ${type} AND NOT qw.retired
-    ORDER BY seen.last NULLS FIRST, random()
+    ORDER BY seen.last NULLS FIRST, qw.place, random()
     LIMIT 1`;
 }
 
@@ -184,7 +185,8 @@ export async function dailyQuestion(
   const already = await chosen();
   if (already) return already.question_id;
 
-  // About words the day hasn't asked about, as near as can be to how rare they should be.
+  // About words the day hasn't asked about, as near as can be to how rare they should be; and a
+  // story about a word's most common meaning, as nobody knows how rare the others are.
   const wanted = rarityAt(floor);
   const types = random() < DAILY_CLOZE_SHARE ? ["cloze", "context"] : ["context"];
   for (const type of types) {
@@ -193,7 +195,8 @@ export async function dailyQuestion(
         SELECT question_id FROM (
           SELECT qw.question_id, abs(ln(w.rank / ${wanted}::float8)) AS off
           FROM words w JOIN question_words qw ON qw.word_id = w.id
-          WHERE qw.type = ${type} AND NOT qw.retired AND w.rank IS NOT NULL AND NOT EXISTS (
+          WHERE qw.type = ${type} AND (qw.type <> 'context' OR qw.place = 1)
+            AND NOT qw.retired AND w.rank IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM question_words mine
             JOIN question_words asked ON asked.word_id = mine.word_id
             JOIN daily_questions d ON d.question_id = asked.question_id AND d.day = ${day}
