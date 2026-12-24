@@ -78,7 +78,7 @@ function Item({ item }: { item: Answered }) {
           name={correct ? "check" : "close"}
           className={`text-lg ${correct ? "text-good" : "text-bad"}`}
         />
-        <span className="sr-only">{correct ? "答对了" : "答错了"}</span>
+        <span className="sr-only">{correct ? "答对了" : "没答对"}</span>
         <span className="flex-1">
           {no}. {QUESTION_NAMES[type]}，第 {floor} 层
         </span>

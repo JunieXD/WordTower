@@ -78,16 +78,16 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
 
   async function remove() {
     const yes = await confirm({
-      title: `删掉“${library.name}”？`,
-      text: "词库和里面的词都会删掉，不能恢复。学过的进度还在。",
-      yes: "删掉",
+      title: `删除“${library.name}”？`,
+      text: "词库和里面的词都会删除，不能恢复。学过的进度还在。",
+      yes: "删除",
       danger: true,
     });
     if (!yes) return;
     try {
       await ask(api.libraries[":id"].$delete({ param: { id: String(library.id) } }));
       setSaved(true);
-      toast("删掉了");
+      toast("删除了");
     } catch (error) {
       toast(messageOf(error), true);
     }

@@ -201,7 +201,7 @@ async function assertWords(userId: number) {
 export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
   const { id: userId } = viewer;
   if (daily && viewer.username === null) {
-    throw new AppError(403, "account_needed", "注册后就能参加每日挑战，进度都会留着");
+    throw new AppError(403, "account_needed", "注册后就能参加每日挑战，进度都在");
   }
   const day = daily ? dayOf(new Date()) : null;
   const open = await openRun(db, userId, day);

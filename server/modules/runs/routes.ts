@@ -61,12 +61,7 @@ export const questionRoutes = new Hono<Env>().put(
     z
       .object({
         rating: z.number().int().min(1).max(5).optional(),
-        report: z
-          .string()
-          .trim()
-          .min(1, "写一下哪里有问题")
-          .max(300, "反馈最多 300 个字")
-          .optional(),
+        report: z.string().trim().min(1, "写一下哪里有问题").max(300, "最多 300 个字").optional(),
       })
       .refine(
         (value) => value.rating !== undefined || value.report !== undefined,

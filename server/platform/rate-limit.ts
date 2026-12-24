@@ -18,7 +18,7 @@ export function rateLimit(key: string, limit: number, windowMs: number) {
   if (window.count >= limit) {
     const retryAfter = Math.ceil((window.resetAt - now) / 1000);
     const wait = retryAfter > 90 ? `${Math.ceil(retryAfter / 60)} 分钟` : `${retryAfter} 秒`;
-    throw new AppError(429, "rate_limited", `操作太频繁了，请 ${wait}后再试`, { retryAfter });
+    throw new AppError(429, "rate_limited", `操作太频繁了，${wait}后再试`, { retryAfter });
   }
   window.count++;
 }

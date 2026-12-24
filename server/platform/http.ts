@@ -29,7 +29,7 @@ export const withAccount = createMiddleware<{ Variables: Asker & { viewer: Viewe
     const { asker } = c.var;
     if (!asker) throw new AppError(401, "signed_out", "请先登录");
     if (asker.username === null) {
-      throw new AppError(403, "account_needed", "注册后才能用这个，进度都会留着");
+      throw new AppError(403, "account_needed", "注册后才能用这个，进度都在");
     }
     c.set("viewer", asker);
     await next();
@@ -75,5 +75,5 @@ export function handleError(error: Error, c: Context) {
     );
   }
   log("error", "Unhandled error", { error, method: c.req.method, path: c.req.path });
-  return c.json({ error: { code: "internal", message: "服务器出错了，请稍后再试" } }, 500);
+  return c.json({ error: { code: "internal", message: "服务器出错了，稍后再试" } }, 500);
 }

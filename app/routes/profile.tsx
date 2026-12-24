@@ -106,7 +106,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
           <Panel>
             <h2 className="mb-1 text-lg">注册</h2>
             <p className="mb-5 text-soft">
-              {me.left > 0 ? `不注册还能玩 ${me.left} 题。` : "不注册能玩的题已经用完了。"}
+              {me.left > 0 ? `不注册还能玩 ${me.left} 题。` : "试玩的题答完了。"}
               注册后进度都在，能参加每日挑战、自建词库，换手机也能接着爬。
             </p>
             <Claim
