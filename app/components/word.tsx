@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { Icon } from "./icon.tsx";
 import { Say } from "./say.tsx";
 
 // What the dictionary says, line by line: "n. 船，舰". It has the terms of trades too, "[计] 后端",
@@ -36,29 +37,55 @@ export function WordHead({
   );
 }
 
-// One of a list of words, with a remark before what it means, and at the end what there is to say or
-// do about it.
+// One of a list of words, with a `remark` before what it means, and at the end what there is to say
+// or do about it. Pressed, it opens, with all it means and the `details`.
 export function WordRow({
   word,
   remark,
+  details,
   children,
 }: {
   word: { text: string; phonetic: string; meaning: string };
   remark?: ReactNode;
+  details?: ReactNode;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const [first, ...others] = sensesOf(word.meaning);
   return (
-    <li className="flex items-center gap-3 border-t-[length:var(--u)] border-line py-2.5">
-      <div className="min-w-0 flex-1">
-        <p>
-          <WordHead word={word} />
-        </p>
-        <p className="truncate text-sm text-soft lg:text-base">
-          {remark}
-          {sensesOf(word.meaning)[0]}
-        </p>
+    <li className="border-t-[length:var(--u)] border-line">
+      <div className="relative flex items-center gap-3 py-2.5">
+        {/* All of the line, under the other buttons on it. */}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`${word.text} 的全部释义`}
+          onClick={() => setOpen(!open)}
+          className="absolute inset-0 focus-visible:outline-offset-0"
+        />
+        <div className="min-w-0 flex-1">
+          <p>
+            <WordHead word={word} />
+          </p>
+          <p className={`text-sm text-soft lg:text-base ${open ? "" : "truncate"}`}>
+            {remark}
+            {first}
+          </p>
+          {open &&
+            others.map((line) => (
+              <p key={line} className="text-sm text-soft lg:text-base">
+                {line}
+              </p>
+            ))}
+        </div>
+        <div className="pointer-events-none relative shrink-0 [&_button]:pointer-events-auto">
+          {children}
+        </div>
+        {details !== undefined && (
+          <Icon name="next" className={`text-soft ${open ? "rotate-90" : ""}`} />
+        )}
       </div>
-      {children}
+      {open && details}
     </li>
   );
 }

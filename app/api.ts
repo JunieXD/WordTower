@@ -95,3 +95,4 @@ export type MetWords = InferResponseType<typeof api.words.met.$get>;
 export type Daily = InferResponseType<typeof api.daily.$get>;
 export type RunSummary = InferResponseType<typeof api.runs.$get>["runs"][number];
 export type RunDetail = InferResponseType<(typeof api.runs)[":id"]["$get"]>;
+export type Answered = RunDetail["answers"][number];

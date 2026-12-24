@@ -134,7 +134,7 @@ export function Reading({
   return (
     <div ref={whole}>
       {secret.length > 0 && !used && (
-        <p className="mb-2 text-sm text-soft">不认识的词，点一下就能查。</p>
+        <p className="mb-2 text-sm text-soft short:hidden">不认识的词，点一下就能查。</p>
       )}
       {/* To have every word in the way of the Tab key would make the page useless without a mouse. */}
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}

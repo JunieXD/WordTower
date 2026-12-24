@@ -9,7 +9,7 @@ import { Hall } from "../world/hall.tsx";
 
 // The fight. It shows what the server says happened; what the rules are it doesn't know.
 
-export type SceneStart = {
+type SceneStart = {
   floor: number;
   hp: number;
   maxHp: number;
@@ -245,7 +245,7 @@ export function Scene({
     <Hall
       wall={wall}
       floor={shown.floor}
-      className="h-[clamp(calc(76*var(--px)),31*var(--vh),calc(124*var(--px)))] [--gap:46] squeezed:h-[calc(44*var(--px))] sm:[--gap:60]"
+      className="h-[clamp(calc(76*var(--px)),31*var(--vh),calc(124*var(--px)))] [--gap:46] short:h-[calc(52*var(--px))] squeezed:h-[calc(44*var(--px))] sm:[--gap:60]"
     >
       <div ref={stage} className="absolute inset-0">
         <Figure sheet={KNIGHT} image={heroImage} ground={20} style={at.hero} />

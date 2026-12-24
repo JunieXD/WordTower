@@ -33,7 +33,6 @@ const Pair = z.object({
     }),
   ),
 });
-export type PairDraft = z.infer<typeof Pair>["items"][number];
 
 const PAIR = `${WRITER}对每个目标词写一道语境猜词题和一道翻译题。
 

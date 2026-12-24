@@ -10,7 +10,7 @@ export function Sheet({ result, children }: { result: AnswerResult; children: Re
   const up = events.find((event) => event.type === "level_up");
   return (
     <section
-      className={`window rise z-10 mx-auto flex max-h-[62%] w-full max-w-3xl shrink-0 flex-col md:my-6 ${correct ? "[--stone:#59d98a]" : "[--stone:#ff6f6f]"}`}
+      className={`window rise z-10 mx-auto flex max-h-[62%] w-full max-w-3xl shrink-0 flex-col md:my-6 short:my-0 ${correct ? "[--stone:#59d98a]" : "[--stone:#ff6f6f]"}`}
     >
       <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-4 sm:px-6">
         <div className="mb-1.5 flex flex-wrap items-center gap-x-6 text-lg">

@@ -12,7 +12,7 @@ export type AskedQuestion = { id: number } & (
   | { type: "translation"; word: string; phonetic: string; zh: string }
 );
 
-export type Solution =
+type Solution =
   | { type: "context"; word: string; meaning: string; why: string }
   // `words`: the four, each with what the dictionary says.
   | { type: "cloze"; text: string; zh: string; words: { text: string; meaning: string }[] }

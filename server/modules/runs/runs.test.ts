@@ -129,6 +129,10 @@ test("a climb: right answers go up and earn, wrong ones hurt, and it ends at no 
     ({ run } = result);
   }
   expect(run).toMatchObject({ floor: 2, exp: 10 * answers, coins: 5 });
+  // Each word met with the question it was met in.
+  const { words: met } = await ok(api.words.met.$get({ query: {} }));
+  const [about] = await ok(api.words.met[":id"].$get({ param: { id: String(met[0]?.id) } }));
+  expect(about).toMatchObject({ type: "context", correct: true, words: [{ text: met[0]?.text }] });
   expect(await ok(api.me.$get())).toMatchObject({
     exp: 10 * answers,
     coins: 5,
@@ -639,6 +643,27 @@ test("what costs more than playing needs an account", async () => {
   expect(await refusal(api.libraries.$post({ json: { name: "我的" } }))).toBe(refused);
   expect(await refusal(api.words.$get({ query: { q: "a" } }))).toBe(refused);
   expect(await refusal(api.words.recognize.$post({ json: { words: ["a"] } }))).toBe(refused);
+});
+
+test("the days in a row someone has answered something, from six to six", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-04-10T05:00:00+08:00") });
+  const { api, id } = await player([library]);
+  const days = async () => {
+    const me = await ok(api.me.$get());
+    return { today: me?.today, streak: me?.streak };
+  };
+  expect(await days()).toEqual({ today: 0, streak: 0 });
+  // The 9th by the clock of the site, the 8th, the 7th; and one before a gap.
+  await answered(id, 3, new Date("2030-04-10T04:00:00+08:00"));
+  await answered(id, 1, new Date("2030-04-08T06:00:00+08:00"));
+  await answered(id, 1, new Date("2030-04-08T05:59:00+08:00"));
+  await answered(id, 1, new Date("2030-04-05T12:00:00+08:00"));
+  expect(await days()).toEqual({ today: 3, streak: 3 });
+  // A new day doesn't end it, a day without an answer does.
+  vi.setSystemTime(new Date("2030-04-10T06:00:00+08:00"));
+  expect(await days()).toEqual({ today: 0, streak: 3 });
+  vi.setSystemTime(new Date("2030-04-11T06:00:00+08:00"));
+  expect(await days()).toEqual({ today: 0, streak: 0 });
 });
 
 test("with an account there is a limit for a day, and the next day more", async () => {

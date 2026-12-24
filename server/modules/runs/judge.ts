@@ -10,7 +10,7 @@ import { mayTranslate, spent } from "../limits/service.ts";
 import type { Recall } from "../memory/service.ts";
 import { formsOf, tokens } from "../questions/words.ts";
 
-export type AskedWord = {
+type AskedWord = {
   id: number;
   text: string;
   phonetic: string;

@@ -163,8 +163,7 @@ function Row({
         <Button
           size="sm"
           look={learning ? "main" : "plain"}
-          aria-pressed={learning}
-          aria-label={`背这个：${name}`}
+          aria-label={`${learning ? "在背" : "背这个"}：${name}`}
           onClick={() => onSwitch(!learning)}
         >
           {learning && <Icon name="check" />}

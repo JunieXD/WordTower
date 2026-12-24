@@ -41,7 +41,7 @@ export const NO_LUCK = () => 0.5;
 // Fewer words than this and the same ones keep coming.
 export const FEWEST_WORDS = 10;
 
-export type RunState = {
+type RunState = {
   floor: number;
   hp: number;
   enemyHp: number;
@@ -59,7 +59,7 @@ export function enemyAt(floor: number, random: () => number) {
 export const coinsFor = (floor: number) => 4 + floor;
 
 // Every so many floors there is a rest, which gives back this share of all health.
-export const REST = { every: 5, share: 0.2 };
+const REST = { every: 5, share: 0.2 };
 
 // For a right answer: what is learned counts, not how high up.
 export const EXP: Record<QuestionType, number> = { context: 10, cloze: 20, translation: 20 };

@@ -11,7 +11,7 @@ export type Entry = {
 const VOWEL = /[aeiou]/;
 
 // Regular inflections, right or not: they are only looked up, never shown.
-export function inflections(word: string) {
+function inflections(word: string) {
   const forms = ["s", "es", "ed", "ing", "er", "est", "'s"].map((ending) => word + ending);
   if (word.endsWith("e")) {
     const stem = word.slice(0, -1);

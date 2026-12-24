@@ -34,7 +34,7 @@ export const KNIGHT: Sheet = {
   impact: 0.55,
 };
 const four = { idle: 4, walk: 8, attack: 8, hurt: 4, die: 4 };
-export const MONSTERS: Sheet[] = [
+const MONSTERS: Sheet[] = [
   { ...MONSTER, src: goblin, frames: four, impact: 0.75 },
   { ...MONSTER, src: mushroom, frames: four, impact: 0.75 },
   { ...MONSTER, src: eye, frames: { ...four, idle: 8 }, impact: 0.75 },

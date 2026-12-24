@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { SITE } from "../../shared/site.ts";
-import { api, ask, messageOf, type MetWords } from "../api.ts";
+import { type Answered, api, ask, messageOf, type MetWords } from "../api.ts";
+import { Detail } from "../battle/detail.tsx";
+import { Icon } from "../components/icon.tsx";
+import { when } from "../components/run-title.ts";
 import { toast } from "../components/toast.tsx";
 import { Button, ButtonLink, PageTitle, Panel } from "../components/ui.tsx";
 import { WordRow } from "../components/word.tsx";
@@ -94,8 +97,8 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
     <div className="px-5 pb-5">
       <ul className="[&>li:first-child]:border-t-0">
         {words.map((word) => (
-          <WordRow key={word.id} word={word}>
-            <p className="shrink-0 text-right text-sm text-soft">
+          <WordRow key={word.id} word={word} details={<Met wordId={word.id} />}>
+            <p className="text-right text-sm text-soft">
               {/* Where all of them are, there is no need to say so of each. */}
               {only !== "due" && (
                 <span className={word.standing === "due" ? "text-gold" : ""}>{backIn(word)}</span>
@@ -112,6 +115,33 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
       )}
     </div>
   );
+}
+
+// The last few questions they had about a word.
+function Met({ wordId }: { wordId: number }) {
+  const [answers, setAnswers] = useState<Answered[] | null>(null);
+  useEffect(() => {
+    async function load() {
+      try {
+        setAnswers(await ask(api.words.met[":id"].$get({ param: { id: String(wordId) } })));
+      } catch (error) {
+        toast(messageOf(error), true);
+      }
+    }
+    void load();
+  }, [wordId]);
+  return answers?.map((item) => (
+    <article key={item.answeredAt} className="mb-4 border-l-[length:var(--u)] border-line pl-4">
+      <p className="mb-2 flex items-center gap-[0.6em] text-sm text-soft">
+        <Icon
+          name={item.correct ? "check" : "close"}
+          className={item.correct ? "text-good" : "text-bad"}
+        />
+        {when(item.answeredAt)}，{item.correct ? "答对了" : "没答对"}
+      </p>
+      <Detail item={item} />
+    </article>
+  ));
 }
 
 const DAY = 86_400_000;

@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { body, type Env, query, signedIn, withAccount } from "../../platform/http.ts";
+import { body, type Env, idParam, query, signedIn, withAccount } from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
+import { answersAbout } from "../runs/history.ts";
 import * as words from "./service.ts";
 
 export const wordRoutes = new Hono<Env>()
@@ -26,6 +27,9 @@ export const wordRoutes = new Hono<Env>()
       const { only, skip } = c.req.valid("query");
       return c.json(await words.metWords(c.var.viewer.id, only, skip));
     },
+  )
+  .get("/met/:id", signedIn, idParam, async (c) =>
+    c.json(await answersAbout(c.var.viewer.id, c.req.valid("param").id)),
   )
   .post(
     "/recognize",

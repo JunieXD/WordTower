@@ -51,50 +51,70 @@ export async function history(userId: number, before: number | undefined) {
   return { runs: rows.slice(0, PAGE).map(withState), more: rows.length > PAGE };
 }
 
+// What someone has answered, with the questions, and the stars they gave them.
+const answersOf = (userId: number) =>
+  db
+    .selectFrom("answers as a")
+    .innerJoin("questions as q", "q.id", "a.question_id")
+    .leftJoin("question_feedback as f", (join) =>
+      join.onRef("f.question_id", "=", "a.question_id").on("f.user_id", "=", userId),
+    )
+    .select((eb) => [
+      "a.no",
+      "a.floor",
+      "a.correct",
+      "a.given",
+      "a.answered_at",
+      "q.id",
+      "q.type",
+      "q.content",
+      "f.rating",
+      jsonArrayFrom(
+        eb
+          .selectFrom("question_words as qw")
+          .innerJoin("words as w", "w.id", "qw.word_id")
+          .select(["w.text", "w.meaning"])
+          .whereRef("qw.question_id", "=", "q.id")
+          .orderBy("w.id"),
+      ).as("words"),
+    ])
+    .where("a.user_id", "=", userId);
+
+type Row = Awaited<ReturnType<ReturnType<typeof answersOf>["execute"]>>[number];
+
+const shown = ({ answered_at, given, content, type, ...row }: Row) => ({
+  ...row,
+  ...Question.parse({ type, content }),
+  given: Given.parse(given),
+  answeredAt: answered_at.toISOString(),
+});
+
 export async function runDetail(userId: number, runId: number) {
   const [{ rows }, answers] = await Promise.all([
     sql<Summary>`SELECT * FROM (${summaries(userId)}) s WHERE id = ${runId}`.execute(db),
-    db
-      .selectFrom("answers as a")
-      .innerJoin("questions as q", "q.id", "a.question_id")
-      .leftJoin("question_feedback as f", (join) =>
-        join.onRef("f.question_id", "=", "a.question_id").on("f.user_id", "=", userId),
-      )
-      .select((eb) => [
-        "a.no",
-        "a.floor",
-        "a.correct",
-        "a.given",
-        "a.answered_at",
-        "q.id",
-        "q.type",
-        "q.content",
-        "f.rating",
-        jsonArrayFrom(
-          eb
-            .selectFrom("question_words as qw")
-            .innerJoin("words as w", "w.id", "qw.word_id")
-            .select(["w.text", "w.meaning"])
-            .whereRef("qw.question_id", "=", "q.id")
-            .orderBy("w.id"),
-        ).as("words"),
-      ])
-      .where("a.run_id", "=", runId)
-      .where("a.user_id", "=", userId)
-      .orderBy("a.no")
-      .execute(),
+    answersOf(userId).where("a.run_id", "=", runId).orderBy("a.no").execute(),
   ]);
   const [run] = rows;
   if (!run) throw new AppError(404, "not_found", "没有这条记录");
-  return {
-    run: withState(run),
-    answers: answers.map(({ answered_at, given, content, type, ...row }) => ({
-      ...row,
-      ...Question.parse({ type, content }),
-      given: Given.parse(given),
-      answeredAt: answered_at.toISOString(),
-    })),
-  };
+  return { run: withState(run), answers: answers.map(shown) };
+}
+
+const LAST = 3;
+
+// The last few times someone was asked about a word.
+export async function answersAbout(userId: number, wordId: number) {
+  const answers = await answersOf(userId)
+    .where((eb) =>
+      eb(
+        "a.question_id",
+        "in",
+        eb.selectFrom("question_words").select("question_id").where("word_id", "=", wordId),
+      ),
+    )
+    .orderBy("a.answered_at", "desc")
+    .limit(LAST)
+    .execute();
+  return answers.map(shown);
 }
 
 // A day's challenge, today's or an earlier one: how it stands for the one asking, and the ranking.

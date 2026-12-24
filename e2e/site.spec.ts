@@ -224,6 +224,9 @@ test("a word is looked up in the story, the one asked about only afterwards", as
   // And it is among the words they have met.
   await page.goto("/words");
   await expect(page.getByRole("main").getByRole("listitem")).toContainText(/^four.*一天内再来/);
+  // With the story they met it in.
+  await page.getByText("一天内再来").click({ force: true });
+  await expect(page.getByRole("article")).toContainText(/没答对.*Here is a four\w+\..*你选了/);
   await page.getByRole("link", { name: /记牢了$/ }).click();
   await expect(page.getByText("隔三周还忘不掉的词会到这里来。")).toBeVisible();
 });
@@ -296,7 +299,8 @@ test("the ranking of today is asked for when they come to it", async ({ page }) 
   await expect(page.getByRole("link", { name: "开始挑战" })).toBeVisible();
 });
 
-test("a script lost on the way doesn't leave the page hanging", async ({ page }) => {
+// Something does go wrong behind the scenes here.
+base("a script lost on the way doesn't leave the page hanging", async ({ page }) => {
   let lost = 0;
   await page.route(/\/assets\/entry\.client[^/]*\.js$/, async (route) => {
     if (lost++ === 0) await route.abort();
@@ -369,7 +373,7 @@ test("of quick choices the last one stays, however slow the first", async ({ pag
   await page.getByRole("button", { name: "背这个：cet6" }).click();
   await saved;
   await page.reload();
-  await expect(page.getByRole("button", { pressed: true })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^在背：/ })).toHaveCount(2);
 });
 
 test("at the end of the trial an account goes on with the same run", async ({ page }) => {

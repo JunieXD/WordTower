@@ -4,6 +4,7 @@ import { dayOf, nextDayStart } from "../../shared/day.ts";
 import { api, ask } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
 import { Install } from "../components/install.tsx";
+import { Lately } from "../components/lately.tsx";
 import { ButtonLink, Panel, rowClass, RowText } from "../components/ui.tsx";
 import { currentMe } from "../session.ts";
 import { Outside } from "../world/outside.tsx";
@@ -37,6 +38,9 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
             <Icon name="sword" />
             {me.climbing ? `继续闯塔，第 ${me.climbing.floor} 层` : "开始闯塔"}
           </ButtonLink>
+          <div className="mt-4 empty:hidden">
+            <Lately me={me} />
+          </div>
           {guest ? (
             <p className="mt-4 text-soft">
               {me.left > 0 ? `不注册还能玩 ${me.left} 题，` : "试玩的题答完了，"}

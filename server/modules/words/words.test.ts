@@ -101,6 +101,9 @@ test("the words someone has met, by how they stand", async () => {
   expect((await met({ only: "firm" })).words.map(({ text }) => text)).toEqual([firm?.text]);
   expect(await ok(api.me.$get())).toMatchObject({ due: all.counts.due, learned: 4 });
 
+  // With no question about it answered, there is none to show; and nobody sees anyone else's.
+  expect(await ok(api.words.met[":id"].$get({ param: { id: String(due?.id) } }))).toEqual([]);
+
   await db
     .insertInto("user_words")
     .values(many.map((word, i) => remembered(id, word.id, { due_at: days(40 + i) })))

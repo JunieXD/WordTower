@@ -9,7 +9,7 @@ import type { ContextDraft } from "./write.ts";
 // the answer: a question it can't solve has no clear answer, and is thrown away.
 
 // The words of a text, other than the one it is about, that a reader at this level may not know.
-export type HardWords = (words: string[], easy: boolean) => Promise<string[]>;
+type HardWords = (words: string[], easy: boolean) => Promise<string[]>;
 
 export type Checked<T> = { ok: true; content: T } | { ok: false; why: string };
 const no = (why: string) => ({ ok: false, why }) as const;

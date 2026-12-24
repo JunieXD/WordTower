@@ -44,7 +44,6 @@ export interface DailyQuestions {
 
 export interface Libraries {
   created_at: Generated<Timestamp>;
-  description: Generated<string>;
   id: Generated<number>;
   name: string;
   owner_id: number | null;

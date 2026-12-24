@@ -1,14 +1,32 @@
 import { sql } from "kysely";
 import { costOf, STRENGTHS, type Upgrade } from "../../../shared/battle.ts";
+import { dayStart } from "../../../shared/day.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
 import { isLearned } from "../libraries/service.ts";
 import { questionsLeft } from "../limits/service.ts";
 
+// Questions answered today, and the days in a row before it on which there were any.
+async function daysOf(userId: number) {
+  const start = dayStart(new Date());
+  const { rows } = await sql<{ today: number; before: number }>`
+    WITH RECURSIVE days AS (
+      SELECT 0 AS back
+      UNION ALL
+      SELECT back + 1 FROM days WHERE EXISTS (
+        SELECT 1 FROM answers WHERE user_id = ${userId}
+          AND answered_at >= ${start}::timestamptz - (back + 1) * interval '24 hours'
+          AND answered_at < ${start}::timestamptz - back * interval '24 hours'))
+    SELECT max(back) AS before,
+      (SELECT count(*) FROM answers WHERE user_id = ${userId} AND answered_at >= ${start}) AS today
+    FROM days`.execute(db);
+  return rows[0] ?? { today: 0, before: 0 };
+}
+
 export async function profileOf(viewer: Viewer) {
   const { id } = viewer;
-  const [user, words, climbing, left] = await Promise.all([
+  const [user, words, climbing, left, days] = await Promise.all([
     db
       .selectFrom("users")
       .select([
@@ -44,6 +62,7 @@ export async function profileOf(viewer: Viewer) {
       .where("ended_at", "is", null)
       .executeTakeFirst(),
     questionsLeft(viewer),
+    daysOf(id),
   ]);
   const { hp, attack, crit, ...rest } = user;
   return {
@@ -55,6 +74,9 @@ export async function profileOf(viewer: Viewer) {
     climbing: climbing ?? null,
     // Questions they can still answer: in all without an account, today with one.
     left,
+    today: days.today,
+    // Days in a row, with today once there is an answer.
+    streak: days.before + (days.today > 0 ? 1 : 0),
   };
 }
 
