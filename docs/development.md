@@ -32,6 +32,7 @@
 ```bash
 pnpm check    # 类型、规则、格式、数据库类型、单元和接口测试
 pnpm e2e      # 构建后在 Playwright 自带的 Chromium 里走主要流程，手机和桌面各一遍
+EVERY_BROWSER=1 pnpm e2e    # 再加上 Safari 和 Firefox 的内核，改了页面怎么打开、怎么取数以后跑
 ```
 
 测试用 `DATABASE_URL` 那个 PostgreSQL，自己建临时库，用完删掉；不访问大模型。

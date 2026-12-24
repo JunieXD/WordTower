@@ -12,16 +12,22 @@ type Look = keyof typeof LOOKS;
 type Toast = { id: number; text: string; look: Look };
 
 let show: ((toast: Toast) => void) | null = null;
+// Said while the page was still coming up.
+let early: Toast | null = null;
 let count = 0;
 
 export function toast(text: string, look: Look = "good") {
-  show?.({ id: ++count, text, look });
+  const said = { id: ++count, text, look };
+  if (show) show(said);
+  else early = said;
 }
 
 export function Toasts() {
   const [current, setCurrent] = useState<Toast | null>(null);
   useEffect(() => {
     show = setCurrent;
+    if (early) show(early);
+    early = null;
     return () => {
       show = null;
     };

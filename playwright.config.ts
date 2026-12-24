@@ -8,6 +8,13 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: devices["Desktop Chrome"] },
     { name: "phone", use: devices["Pixel 7"] },
+    // Twice as long, and they need `playwright install webkit firefox`.
+    ...(process.env.EVERY_BROWSER === undefined
+      ? []
+      : [
+          { name: "iphone", use: devices["iPhone 15"] },
+          { name: "firefox", use: devices["Desktop Firefox"] },
+        ]),
   ],
   webServer: {
     command: "node --env-file=.env e2e/server.ts",
