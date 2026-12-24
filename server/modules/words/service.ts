@@ -41,7 +41,7 @@ export async function search(q: string) {
 }
 
 // A word as it stands in a text, without what is only written on to it: "Mia's", "didn’t", "café".
-export function bare(token: string) {
+function bare(token: string) {
   const text = token.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace("’", "'").trim();
   if (text === "can't") return "can";
   if (text === "won't") return "will";

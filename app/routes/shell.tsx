@@ -15,7 +15,8 @@ const PAGES: { to: string; name: string; icon: IconName; also?: string[] }[] = [
 export default function Shell() {
   const { pathname } = useLocation();
   return (
-    <div className="mx-auto max-w-6xl lg:flex lg:gap-8 lg:px-8">
+    // As high as the window at least, or the menu couldn't come down to its place beside a short page.
+    <div className="mx-auto max-w-6xl lg:flex lg:min-h-[calc(100*var(--vh))] lg:gap-8 lg:px-8">
       <nav
         aria-label="主导航"
         className="fixed inset-x-0 bottom-0 z-20 bg-board pb-[env(safe-area-inset-bottom)] shadow-[0_calc(-1*var(--u))_var(--stone),0_calc(-2*var(--u))_var(--edge)] lg:sticky lg:top-8 lg:h-fit lg:w-52 lg:shrink-0 lg:bg-transparent lg:shadow-none"

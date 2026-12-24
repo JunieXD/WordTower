@@ -152,6 +152,10 @@
     -webkit-font-smoothing: none;
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
+    /* From one page of the menu to another nothing moves aside for a scrollbar. */
+    &:has(body nav) {
+      scrollbar-gutter: stable;
+    }
   }
   :lang(en) {
     font-family: "Tower En", var(--font-tower);
