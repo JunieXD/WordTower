@@ -104,9 +104,16 @@ function isUp() {
   pressed?.click();
 }
 
+// Most stories have a character that is only in the second font (app.css). It is here before the first
+// of them, which would show it in another for a moment.
+function fetchFont() {
+  document.fonts.load('1em "Tower 2"', "谜").catch(() => undefined);
+}
+
 export default function App() {
   useEffect(reportAll, []);
   useEffect(isUp, []);
+  useEffect(fetchFont, []);
   useEffect(() => {
     if (location.host !== ANALYTICS.host) return;
     const script = document.createElement("script");
