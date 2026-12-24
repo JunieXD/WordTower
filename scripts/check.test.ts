@@ -6,11 +6,14 @@ let reply: (shown: string) => object = () => ({});
 vi.mock("./model.ts", () => ({
   ask: ({ user }: { user: string }) => Promise.resolve(reply(user)),
 }));
+const letterOf = (meaning: string, shown: string) =>
+  new RegExp(`^([A-D])\\. ${meaning}$`, "m").exec(shown)?.[1] ?? "?";
 // Finds the option that means this.
 const picks =
   (meaning: string, more: object = {}) =>
   (shown: string) => ({
-    answer: new RegExp(`^([A-D])\\. ${meaning}$`, "m").exec(shown)?.[1] ?? "?",
+    answer: letterOf(meaning, shown),
+    also: [],
     sense: true,
     story: true,
     ...more,
@@ -61,6 +64,9 @@ test("nor one the model can't solve, or that it finds fault with", async () => {
   expect(await check({})).toMatchObject({ ok: false, why: "看着故事选不出正确答案" });
   reply = picks("发现", { story: false });
   expect(await check({})).toMatchObject({ ok: false, why: "故事不通顺" });
+  // Another option would do as well, which is unfair to whoever chooses that one.
+  reply = (shown) => ({ ...picks("发现")(shown), also: [letterOf("锁上", shown)] });
+  expect(await check({})).toMatchObject({ ok: false, why: "别的选项也说得通" });
 });
 
 test("a translation must use the word and fit its Chinese", async () => {

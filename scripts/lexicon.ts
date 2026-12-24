@@ -12,12 +12,27 @@ const Row = z.object({
 });
 export type WordRow = z.infer<typeof Row>;
 
+// Forms that ECDICT doesn't mention, of words that stand in many a story.
+const MORE_FORMS = new Map([
+  ["be", "were"],
+  ["billion", "billions"],
+  ["dozen", "dozens"],
+  ["hundred", "hundreds"],
+  ["lie", "lied"],
+  ["million", "millions"],
+  ["thousand", "thousands"],
+]);
+
 // The dictionary made from ECDICT by scripts/words.py.
 export function readWords(file = "data/words.jsonl") {
   return readFileSync(file, "utf8")
     .trimEnd()
     .split("\n")
-    .map((line) => Row.parse(JSON.parse(line)));
+    .map((line) => Row.parse(JSON.parse(line)))
+    .map((row) => {
+      const more = MORE_FORMS.get(row.text);
+      return more === undefined ? row : { ...row, forms: [...row.forms, more] };
+    });
 }
 
 const VOWEL = "aeiouæɑɒɔəɜɪʊʌ";

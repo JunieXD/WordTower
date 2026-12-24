@@ -1,23 +1,38 @@
 // Fills the database with the dictionary, the built-in libraries and the question bank, from
-// data/words.jsonl and data/bank/. Run again, it adds what is new and leaves the rest alone.
+// data/words.jsonl and data/bank/. Run again, it adds what is new. Questions the bank no longer has
+// aren't asked any more, unless it has them again; those who had them still find them in their
+// history.
 import { existsSync, readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { z } from "zod";
-import { db } from "../server/platform/db.ts";
+import { REPORTS_TO_RETIRE } from "../server/modules/questions/feedback.ts";
+import { db, type Executor } from "../server/platform/db.ts";
 import { migrate } from "../server/platform/migrate.ts";
 import { Question } from "../shared/schemas.ts";
 import { isEasy, phonetic, readWords } from "./lexicon.ts";
 
 const LIBRARIES = [
-  ["zk", "中考", "初中毕业要会的词"],
-  ["gk", "高考", "高中毕业要会的词"],
-  ["cet4", "英语四级", "大学英语四级考试的词"],
-  ["cet6", "英语六级", "大学英语六级考试的词"],
-  ["ky", "考研", "考研英语的词"],
-  ["ielts", "雅思", "IELTS 考试的词"],
-  ["toefl", "托福", "TOEFL 考试的词"],
-  ["gre", "GRE", "GRE 考试的词"],
+  ["zk", "中考"],
+  ["gk", "高考"],
+  ["cet4", "英语四级"],
+  ["cet6", "英语六级"],
+  ["ky", "考研"],
+  ["ielts", "雅思"],
+  ["toefl", "托福"],
+  ["gre", "GRE"],
 ] as const;
+
+// Has questions asked no more, or again. What people have reported stays as it is
+// (server/modules/questions/feedback.ts).
+async function turn(trx: Executor, ids: number[], retired: boolean) {
+  const { rows } = await sql<{ question_id: number }>`
+    UPDATE question_words qw SET retired = ${retired}
+    WHERE qw.question_id = ANY (${ids}::int[]) AND qw.retired <> ${retired}
+      AND (SELECT count(report) FROM question_feedback f WHERE f.question_id = qw.question_id)
+        < ${REPORTS_TO_RETIRE}
+    RETURNING qw.question_id`.execute(trx);
+  return new Set(rows.map((row) => row.question_id)).size;
+}
 
 await migrate();
 const rows = readWords();
@@ -61,11 +76,11 @@ await db.transaction().execute(async (trx) => {
       .execute();
   }
 
-  for (const [tag, name, description] of LIBRARIES) {
+  for (const [tag, name] of LIBRARIES) {
     const { id } = await trx
       .insertInto("libraries")
-      .values({ tag, name, description })
-      .onConflict((oc) => oc.column("tag").doUpdateSet({ name, description }))
+      .values({ tag, name })
+      .onConflict((oc) => oc.column("tag").doUpdateSet({ name }))
       .returning("id")
       .executeTakeFirstOrThrow();
     const words = rows.filter((row) => row.tags.includes(tag)).map((row) => idOf(row.text));
@@ -74,12 +89,11 @@ await db.transaction().execute(async (trx) => {
   }
 
   const Kept = Question.and(z.object({ words: z.array(z.string()) }));
-  const existing = new Set(
-    (
-      await sql<{ hash: string }>`SELECT content::text AS hash FROM questions`.execute(trx)
-    ).rows.map((q) => q.hash),
-  );
-  let added = 0;
+  // PostgreSQL writes jsonb its own way, so what is compared is what it makes of each.
+  const { rows: there } = await sql<{ id: number; type: string; content: string }>`
+    SELECT id, type, content::text AS content FROM questions`.execute(trx);
+  const idOfContent = new Map(there.map(({ id, content }) => [content, id]));
+  let [added, back, gone] = [0, 0, 0];
   for (const type of ["context", "translation", "cloze"]) {
     const file = `data/bank/${type}.jsonl`;
     if (!existsSync(file)) continue;
@@ -87,18 +101,18 @@ await db.transaction().execute(async (trx) => {
       .split("\n")
       .filter(Boolean)
       .map((line) => Kept.parse(JSON.parse(line)));
+    const bank = new Set<string>();
     for (let i = 0; i < questions.length; i += 500) {
-      // PostgreSQL writes jsonb its own way, so the comparison is with what it makes of each.
       const part = questions.slice(i, i + 500);
-      const { rows: normal } = await sql<{ hash: string }>`
-        SELECT c::jsonb::text AS hash FROM unnest(${part.map((q) => JSON.stringify(q.content))}::text[]) WITH ORDINALITY AS t(c, n) ORDER BY n`.execute(
-        trx,
-      );
+      const { rows: normal } = await sql<{ content: string }>`
+        SELECT c::jsonb::text AS content
+        FROM unnest(${part.map((q) => JSON.stringify(q.content))}::text[]) WITH ORDINALITY AS t(c, n)
+        ORDER BY n`.execute(trx);
       const fresh = part.filter((_, k) => {
-        const hash = normal[k]?.hash ?? "";
-        if (existing.has(hash)) return false;
-        existing.add(hash);
-        return true;
+        const content = normal[k]?.content ?? "";
+        const known = bank.has(content) || idOfContent.has(content);
+        bank.add(content);
+        return !known;
       });
       if (fresh.length === 0) continue;
       const inserted = await trx
@@ -120,8 +134,14 @@ await db.transaction().execute(async (trx) => {
         .execute();
       added += fresh.length;
     }
+    const idsOf = (inBank: boolean) =>
+      there.filter((q) => q.type === type && bank.has(q.content) === inBank).map(({ id }) => id);
+    gone += await turn(trx, idsOf(false), true);
+    back += await turn(trx, idsOf(true), false);
   }
-  console.log(`${rows.length} 个词，${forms.length} 个变形，新增 ${added} 道题`);
+  console.log(
+    `${rows.length} 个词，${forms.length} 个变形，新增 ${added} 道题，恢复 ${back} 道，不再出 ${gone} 道`,
+  );
 });
 await sql`ANALYZE`.execute(db);
 await db.destroy();

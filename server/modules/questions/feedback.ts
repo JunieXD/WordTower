@@ -3,7 +3,7 @@ import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 
 // So many people reporting a question take it out of use.
-const REPORTS_TO_RETIRE = 2;
+export const REPORTS_TO_RETIRE = 2;
 
 export async function giveFeedback(
   userId: number,

@@ -72,16 +72,24 @@ export async function checkContext(
   const options = [meaning, ...distractors].sort();
   const letters = ["A", "B", "C", "D"];
   const value = await ask({
-    system: `你在做一道英语阅读题，顺便看看题目有没有毛病。只输出 JSON：{"answer":"A","sense":true,"story":true}
+    system: `你在做一道英语阅读题，顺便看看题目有没有毛病。只输出 JSON：{"answer":"A","also":["C"],"sense":true,"story":true}
 - answer：短文里用【】标出的词在这里是哪个意思，选一个字母。
+- also：其余三个选项里，和你选的意思相近，或者放进短文同样说得通的，写出它们的字母；一个都没有就写 []。
 - sense：你选的意思，词典释义里有没有，意思相近也算有。
 - story：短文是否通顺，情节前后连贯，没有自相矛盾。`,
     user: `短文：${story.replaceAll("[[", "【").replaceAll("]]", "】")}\n单词：${entry.text}\n词典释义：${entry.meaning}\n${options.map((option, i) => `${letters[i] ?? ""}. ${option}`).join("\n")}`,
-    schema: z.object({ answer: z.string(), sense: z.boolean(), story: z.boolean() }),
-    maxTokens: 40,
+    schema: z.object({
+      answer: z.string(),
+      also: z.array(z.string()),
+      sense: z.boolean(),
+      story: z.boolean(),
+    }),
+    maxTokens: 60,
   });
-  if (options[letters.indexOf(value.answer.trim().charAt(0))] !== meaning) {
-    return no("看着故事选不出正确答案");
+  const optionAt = (letter: string) => options[letters.indexOf(letter.trim().charAt(0))];
+  if (optionAt(value.answer) !== meaning) return no("看着故事选不出正确答案");
+  if (value.also.some((letter) => distractors.includes(optionAt(letter) ?? ""))) {
+    return no("别的选项也说得通");
   }
   if (!value.sense) return no("词典里没有这个意思");
   if (!value.story) return no("故事不通顺");
