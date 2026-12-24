@@ -223,7 +223,7 @@ function Note({ sense: { id, text, asked, noted } }: { sense: Sense }) {
     try {
       await ask(api.libraries.notebook[":id"].$put({ param: { id: String(id) } }));
       setState("check");
-      toast(asked ? "记到生词本了，闯塔时会考到" : "记到生词本了，不过还没有题，不会考到");
+      toast(asked ? "记到生词本了，闯塔时会考到" : "记到生词本了，它还没有题");
     } catch (error) {
       setState("plus");
       toast(messageOf(error), "bad");

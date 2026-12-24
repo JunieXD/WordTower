@@ -155,6 +155,16 @@ test.each([
   expect(model.asked).toBe(0);
 });
 
+test("a word counts as used as a part of another", async () => {
+  const { api } = await player([library]);
+  const run = await enter(api);
+  await put(run.id, await questionOf("translation", words[12]?.id));
+  const text = `They have a half-${words[12]?.text ?? ""} dog.`;
+  expect(await ok(send(api, run.id, 1, { type: "translation", text }))).toMatchObject({
+    correct: true,
+  });
+});
+
 test("when the model is away another question takes the place, and nothing is lost", async () => {
   const { api } = await player([library]);
   const run = await enter(api);

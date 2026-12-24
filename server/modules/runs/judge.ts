@@ -45,7 +45,9 @@ function plainly(text: string, question: Translation, word: AskedWord): Marks | 
   const used = tokens(text);
   if (used.length < 2) return wrong("写一个完整的英文句子。");
   const forms = formsOf(word);
-  if (!used.some((token) => forms.has(token) || forms.has(token.replace(/['’]s$/, "")))) {
+  // As it stands, as someone's, or as a part of another: "three-dimensional".
+  const parts = used.flatMap((token) => [token, token.replace(/['’]s$/, ""), ...token.split("-")]);
+  if (!parts.some((part) => forms.has(part))) {
     return wrong(`没有用上目标单词 ${word.text}，或它的变形。`);
   }
   if (bare(text) === bare(unmarked(question.en))) {
