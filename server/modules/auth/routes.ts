@@ -110,7 +110,7 @@ export const meRoutes = new Hono<Env>()
   )
   .put("/name", withAccount, body(z.object({ username: Username })), async (c) => {
     const { id } = c.var.viewer;
-    rateLimit(`name:${id}`, 10, DAY);
+    rateLimit(`name:${id}`, 20, 10 * MINUTE);
     return c.json(await profileOf(await auth.rename(id, c.req.valid("json").username)));
   })
   .get("/", async (c) => {
