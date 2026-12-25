@@ -180,7 +180,5 @@ test("a word someone has met and looks up again is to be learned again, unless t
     .where("user_id", "=", id)
     .where("word_id", "=", forgotten?.id ?? 0)
     .executeTakeFirstOrThrow();
-  // Soon, but not while they still have its meaning before their eyes.
-  expect(due_at.getTime() - Date.now()).toBeGreaterThan(3.5e6);
   expect(due_at.getTime()).toBeLessThan(days(2).getTime());
 });

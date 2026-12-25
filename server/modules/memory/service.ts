@@ -2,7 +2,7 @@ import { type Selectable, sql } from "kysely";
 import { DefaultScheduler, Rating } from "ts-fsrs";
 import type { UserWords } from "../../../db/types.ts";
 import type { Question } from "../../../shared/schemas.ts";
-import { db, type Executor } from "../../platform/db.ts";
+import type { Executor } from "../../platform/db.ts";
 import { levelFrom, RAREST, type Sight } from "./level.ts";
 
 // When each word should come back, by FSRS, the algorithm Anki uses. There everyone says of every
@@ -131,8 +131,6 @@ export async function remember(
       "in",
       recalls.map((recall) => recall.wordId),
     )
-    // Someone may be looking one of them up on another device.
-    .forUpdate()
     .execute();
   const fresh = recalls.filter(({ wordId }) => !known.some((word) => word.word_id === wordId));
   const knew =
@@ -209,22 +207,14 @@ export async function remember(
 }
 
 // Whoever looks up a word they have met doesn't know it any more, whatever was made of it so far,
-// unless they were asked about it just now and want to read on. It comes back after a while, like a
-// new one they have looked up.
-export async function lookedUpAgain(userId: number, wordId: number) {
-  await db.transaction().execute(async (trx) => {
-    const mine = trx
-      .selectFrom("user_words")
-      .where("user_id", "=", userId)
-      .where("word_id", "=", wordId)
-      .where("last_review_at", "<", sql<Date>`now() - interval '1 hour'`);
-    if (!(await mine.select("word_id").forUpdate().executeTakeFirst())) return;
-    await remember(trx, userId, [{ wordId, how: "wrong" }], new Date());
-    await trx
-      .updateTable("user_words")
-      .set({ due_at: sql<Date>`greatest(due_at, now() + interval '1 hour')` })
-      .where("user_id", "=", userId)
-      .where("word_id", "=", wordId)
-      .execute();
-  });
+// unless they were asked about it just now and want to read on.
+export async function lookedUpAgain(trx: Executor, userId: number, wordId: number) {
+  const met = await trx
+    .selectFrom("user_words")
+    .select("word_id")
+    .where("user_id", "=", userId)
+    .where("word_id", "=", wordId)
+    .where("last_review_at", "<", sql<Date>`now() - interval '1 hour'`)
+    .executeTakeFirst();
+  if (met) await remember(trx, userId, [{ wordId, how: "wrong" }], new Date());
 }

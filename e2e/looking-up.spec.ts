@@ -17,20 +17,21 @@ test("a word is looked up in the story, the one asked about only afterwards", as
   await answer(page, false);
   await word.click();
   await expect(box).toContainText(/^four\w+.*n\. four\w+$/);
-  await box.getByRole("button", { name: /^将 four\w+ 加入生词本$/ }).click();
-  await expect(box.getByRole("button", { name: /已在生词本中$/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.locator("[data-word]").getByText("a", { exact: true }).click();
+  await expect(box).toContainText("已加入生词本，该单词暂无题目");
 
-  // It is among the words they have met, to be asked about soon because it was noted.
+  // Among the words they have met is the one that was asked about.
   await page.goto("/words");
-  await expect(page.getByRole("main").getByRole("listitem")).toContainText(/^four.*待复习/);
+  await expect(page.getByRole("main").getByRole("listitem")).toContainText(/^four.*一天内复习/);
   // With the story they met it in.
-  await page.getByRole("listitem").getByText("待复习").last().click({ force: true });
+  await page.getByRole("listitem").getByText("一天内复习").last().click({ force: true });
   await expect(page.getByRole("article")).toContainText(
     /回答错误.*Here is a four\w+\..*你的选择：/,
   );
   await page.getByRole("link", { name: /已掌握$/ }).click();
   await expect(page.getByText(/复习间隔超过三周的单词会显示在这里。$/)).toBeVisible();
-  // They learn from their notebook as from any library.
+  // They learn from their notebook, where the other one is, as from any library.
   await page.goto("/library");
   await expect(page.getByRole("button", { name: "学习中：生词本" })).toBeVisible();
 });

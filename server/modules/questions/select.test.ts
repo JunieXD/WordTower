@@ -194,7 +194,7 @@ async function nextWords(userId: number, times: number) {
   return [...found];
 }
 
-test("a word someone has looked up is the next new one, after a while, if they learn from its library", async () => {
+test("a word someone has looked up is the next new one, after an hour, if they learn from its library", async () => {
   const other = await addLibrary("aside", wordsOf("aside", 12));
   const { id } = await player([library]);
   const [looked, unchosen, story] = [
@@ -213,15 +213,38 @@ test("a word someone has looked up is the next new one, after a while, if they l
         looked_at: new Date(Date.now() - hours * 3_600_000),
       })
       .execute();
-  await look(unchosen, 5);
+  await look(unchosen, 1.5);
   await look(looked, 0);
-  expect((await nextWords(id, 12)).length).toBeGreaterThan(1);
+  const others = await nextWords(id, 12);
+  expect(others.length).toBeGreaterThan(1);
+  expect(others).not.toContain(looked);
+  // Whoever has looked up all there is is asked about that.
+  const few = await addLibrary("glance", wordsOf("glance", 12));
+  const { id: reader } = await player([few.id]);
+  await db
+    .insertInto("lookups")
+    .values(few.words.map((word) => ({ user_id: reader, word_id: word.id, question_id })))
+    .execute();
+  expect((await nextWords(reader, 1)).length).toBe(1);
   await db
     .updateTable("lookups")
     .set({ looked_at: new Date(Date.now() - 2 * 3_600_000) })
     .where("word_id", "=", looked)
     .execute();
   expect(await nextWords(id, 12)).toEqual([looked]);
+  // What is only in their notebook comes after that, and then as often as from any library.
+  const { id: library_id } = await db
+    .insertInto("libraries")
+    .values({ owner_id: id, name: "生词本" })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await db.insertInto("library_words").values({ library_id, word_id: unchosen }).execute();
+  await db.insertInto("user_libraries").values({ user_id: id, library_id, position: 1 }).execute();
+  expect(await nextWords(id, 12)).toEqual([looked]);
   await db.insertInto("user_words").values(remembered(id, looked)).execute();
+  const mixed = await nextWords(id, 24);
+  expect(mixed).toContain(unchosen);
+  expect(mixed.length).toBeGreaterThan(1);
+  await db.insertInto("user_words").values(remembered(id, unchosen)).execute();
   expect(await nextWords(id, 12)).not.toContain(looked);
 });

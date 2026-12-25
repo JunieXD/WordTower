@@ -1,6 +1,8 @@
 import { beforeAll, expect, test } from "vitest";
 import { ok, refusal, visitor } from "../../../test/client.ts";
-import { addLibrary, addWords, player, remembered, wordsOf } from "../../../test/fixtures.ts";
+import { addLibrary, addWords, player, wordsOf } from "../../../test/fixtures.ts";
+import { questionOf } from "../../../test/play.ts";
+import { MOST_LIBRARIES } from "../../../shared/limits.ts";
 import { db } from "../../platform/db.ts";
 
 const builtIn: number[] = [];
@@ -26,18 +28,20 @@ test("a library of one's own, from start to end", async () => {
   const [cat, dog, cow] = words.map((word) => word.id);
   const { id } = await ok(api.libraries.$post(nameOnly("动物")));
   const param = { id: String(id) };
-  const save = (wordIds: (number | undefined)[]) =>
+  const save = (add: (number | undefined)[], remove: (number | undefined)[] = []) =>
     ok(
       api.libraries[":id"].$put({
         param,
         json: {
           name: "动物们",
-          wordIds: wordIds.filter((w) => w !== undefined),
+          add: add.filter((word) => word !== undefined),
+          remove: remove.filter((word) => word !== undefined),
         },
       }),
     );
   await save([cat, dog]);
-  await save([dog, cow, 999_999]);
+  // What isn't mentioned stays, for it may have come in since the list was read.
+  await save([cow, 999_999], [cat]);
   const saved = await ok(api.libraries[":id"].$get({ param }));
   expect(saved).toMatchObject({ name: "动物们" });
   expect(saved.words.map((word) => word.text)).toEqual(["cow", "dog"]);
@@ -45,51 +49,46 @@ test("a library of one's own, from start to end", async () => {
   expect(await refusal(api.libraries[":id"].$get({ param }))).toBe("404 not_found");
 });
 
-test("words come across are noted in a library that is there from the first on", async () => {
-  const { api, id } = await player(builtIn.slice(0, 1));
-  const [fresh, met] = await addWords(["heron", "egret"]);
-  const later = new Date(Date.now() + 9 * 86_400_000);
-  await db
-    .insertInto("user_words")
-    .values(remembered(id, met?.id ?? 0, { due_at: later }))
-    .execute();
-  const note = (wordId = 0) => {
-    const param = { id: String(wordId) };
-    return ok(api.libraries.notebook[":id"].$put({ param }));
-  };
-  const noted = async (word: string) =>
-    (await ok(api.words.look.$get({ query: { word } }))).map((sense) => sense.noted);
-
-  expect(await noted("heron")).toEqual([false]);
-  // The first ones both at once, and one of them again.
-  await Promise.all([note(fresh?.id), note(met?.id), note(fresh?.id)]);
-  expect([await noted("heron"), await noted("egret")]).toEqual([[true], [true]]);
-  const own = (await ok(api.libraries.$get())).filter((library) => library.tag === null);
-  expect(own).toMatchObject([{ name: "生词本", words: 2, position: 1 }]);
-
-  // One they have met comes back at once.
-  expect(await ok(api.me.$get())).toMatchObject({ due: 1 });
-
-  // But not again when the request is, after they have been asked about it.
-  await db.updateTable("user_words").set({ due_at: later }).where("user_id", "=", id).execute();
-  await note(met?.id);
-  expect(await ok(api.me.$get())).toMatchObject({ due: 0 });
-
-  // It stays as they leave it.
-  await ok(api.libraries.selected.$put({ json: { ids: builtIn.slice(0, 1) } }));
-  await note(fresh?.id);
-  expect((await ok(api.libraries.$get())).filter((l) => l.position !== null)).toHaveLength(1);
-
+test("the words someone looks up go into a notebook, there from the first of them on", async () => {
+  const [, , , about] = await addWords(["heron", "egret", "stork", "crane"]);
+  const question = String(await questionOf("context", about?.id));
   const guest = visitor();
   await ok(guest.auth.guest.$post());
-  const param = { id: String(fresh?.id) };
-  expect(await refusal(guest.libraries.notebook[":id"].$put({ param }))).toBe("403 account_needed");
+  for (const { api } of [await player(builtIn.slice(0, 1)), { api: guest }]) {
+    await ok(api.libraries.selected.$put({ json: { ids: builtIn.slice(0, 1) } }));
+    const look = async (word: string, more: { question?: string } = { question }) =>
+      (await ok(api.words.look.$get({ query: { word, ...more } }))).map((sense) => sense.noted);
+    expect(await look("heron", {})).toEqual([false]);
+    // The first ones both at once, and one of them again. What is asked about comes with the answer.
+    expect(await Promise.all([look("heron"), look("egret")])).toEqual([[true], [true]]);
+    expect([await look("heron"), await look("crane")]).toEqual([[true], [false]]);
+    const own = async () =>
+      (await ok(api.libraries.$get())).filter((library) => library.tag === null);
+    expect(await own()).toMatchObject([{ name: "生词本", words: 2, position: 1 }]);
+
+    // It stays as they leave it.
+    await ok(api.libraries.selected.$put({ json: { ids: builtIn.slice(0, 1) } }));
+    expect(await look("stork")).toEqual([true]);
+    expect(await own()).toMatchObject([{ words: 3, position: null }]);
+  }
+});
+
+test("a word is looked up all the same when there is no room to keep it", async () => {
+  const { api, id } = await player();
+  const [, about] = await addWords(["plover", "curlew"]);
+  await db
+    .insertInto("libraries")
+    .values(Array.from({ length: MOST_LIBRARIES }, (_, i) => ({ owner_id: id, name: `${i}` })))
+    .execute();
+  const question = String(await questionOf("context", about?.id));
+  const found = await ok(api.words.look.$get({ query: { word: "plover", question } }));
+  expect(found).toMatchObject([{ meaning: "n. plover", noted: false }]);
 });
 
 test("nobody gets at anyone else's, nor changes a built-in one", async () => {
   const [owner, other] = [await player(), await player()];
   const { id } = await ok(owner.api.libraries.$post(nameOnly("秘密")));
-  const change = { name: "x", wordIds: [] };
+  const change = { name: "x", add: [], remove: [] };
   for (const libraryId of [id, builtIn[0] ?? 0]) {
     const param = { id: String(libraryId) };
     const { libraries } = other.api;

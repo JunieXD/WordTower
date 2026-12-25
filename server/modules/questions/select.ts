@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import type { Kind } from "../../../shared/pace.ts";
 import type { Executor } from "../../platform/db.ts";
-import { isLearned } from "../libraries/service.ts";
+import { isChosen, isLearned } from "../libraries/service.ts";
 import { RAREST } from "../memory/level.ts";
 
 // Which question comes next.
@@ -68,15 +68,29 @@ type Found = { word_id: number; stability: number | null };
 const LOOK_AT = 12;
 
 // The word to ask about: a new one or one that is due, and when there are neither the one due soonest.
-// A new one is first of all one they have looked up, if they learn from a library with it: there is
-// no doubt that they don't know it. It waits an hour, or they would still have its meaning before
-// their eyes. Never one from the last few questions.
+// A new one is first of all one they have looked up that is in a library they chose, too: there is no
+// doubt that they don't know it. What is only in their notebook comes as often as from any library, or
+// whoever looks up a lot would hardly meet the words they came for. Never one from the last few
+// questions; and one looked up within the hour, whose meaning they still have before their eyes, only
+// when there is nothing else.
 async function nextWord(trx: Executor, userId: number, newFirst: boolean) {
-  const { rows: recent } = await sql<{ word_id: number }>`
+  const { rows: asked } = await sql<{ word_id: number }>`
     SELECT qw.word_id FROM (
       SELECT question_id FROM answers WHERE user_id = ${userId} ORDER BY answered_at DESC LIMIT 4
     ) a JOIN question_words qw USING (question_id)`.execute(trx);
-  const passed = recent.map((row) => row.word_id);
+  const { rows: lookedUp } = await sql<{ word_id: number }>`
+    SELECT DISTINCT word_id FROM lookups
+    WHERE user_id = ${userId} AND looked_at > now() - interval '1 hour'`.execute(trx);
+  const last = asked.map((row) => row.word_id);
+  const known = lookedUp.map((row) => row.word_id);
+  return (
+    (await wordFrom(trx, userId, newFirst, [...last, ...known])) ??
+    (known.length > 0 ? wordFrom(trx, userId, newFirst, last) : null)
+  );
+}
+
+// The same, but none of the `passed`.
+async function wordFrom(trx: Executor, userId: number, newFirst: boolean, passed: number[]) {
   const askable = (word: "uw.word_id" | "lw.word_id" | "l.word_id") => sql`EXISTS (
       SELECT 1 FROM question_words qw
       WHERE qw.word_id = ${sql.ref(word)} AND qw.type = 'context' AND NOT qw.retired)
@@ -89,8 +103,7 @@ async function nextWord(trx: Executor, userId: number, newFirst: boolean) {
     ORDER BY ${order} LIMIT 1`;
   const lookedUp = sql<Found>`
     SELECT l.word_id, NULL AS stability FROM lookups l
-    WHERE l.user_id = ${userId} AND l.looked_at < now() - interval '1 hour'
-      AND ${isLearned(userId, "l.word_id")} AND ${askable("l.word_id")}
+    WHERE l.user_id = ${userId} AND ${isChosen(userId, "l.word_id")} AND ${askable("l.word_id")}
       AND NOT EXISTS (
         SELECT 1 FROM user_words uw WHERE uw.user_id = ${userId} AND uw.word_id = l.word_id)
     ORDER BY l.looked_at DESC LIMIT 1`;

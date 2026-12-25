@@ -29,10 +29,10 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
   const [saved, setSaved] = useState(false);
   const has = new Set(words.map((word) => word.id));
 
-  const changed =
-    name !== library.name ||
-    words.length !== library.words.length ||
-    library.words.some((word) => !has.has(word.id));
+  const had = new Set(library.words.map((word) => word.id));
+  const added = [...has].filter((id) => !had.has(id));
+  const removed = [...had].filter((id) => !has.has(id));
+  const changed = name !== library.name || added.length > 0 || removed.length > 0;
   const blocker = useBlocker(changed && !saved);
 
   function add(more: Word[]) {
@@ -51,7 +51,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
     await ask(
       api.libraries[":id"].$put({
         param: { id: String(library.id) },
-        json: { name, wordIds: words.map((word) => word.id) },
+        json: { name, add: added, remove: removed },
       }),
     );
     setSaved(true);

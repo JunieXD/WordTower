@@ -13,7 +13,7 @@ Object.assign(process.env, {
 
 const { migrate } = await import("../server/platform/migrate.ts");
 await migrate();
-const { addLibrary, addQuestion, wordsOf } = await import("../test/fixtures.ts");
+const { addLibrary, addQuestion, addWords, wordsOf } = await import("../test/fixtures.ts");
 for (const [tag, stem] of [
   ["zk", "middle"],
   ["gk", "high"],
@@ -30,4 +30,6 @@ await addQuestion(
   four.map((word) => word.id),
   { text: four.map((word) => `Then [[${word.text}]] came in.`).join(" "), zh: "来了四个。" },
 );
+// One that stands in the stories, but that nothing asks about.
+await addWords(["a"], false);
 await import("../server/main.ts");

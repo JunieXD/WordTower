@@ -1,6 +1,6 @@
 import { sql } from "kysely";
 import { db } from "../../platform/db.ts";
-import { hasQuestion, isLearned, isNoted } from "../libraries/service.ts";
+import { hasQuestion, isLearned, isNoted, noteWord } from "../libraries/service.ts";
 import { lookedUpAgain } from "../memory/service.ts";
 
 const SENSE = ["w.id", "w.text", "w.phonetic", "w.meaning"] as const;
@@ -51,35 +51,46 @@ function bare(token: string) {
 
 // What a word from a text means: as it stands there, and as a form of others ("left" is 左边的, and
 // of "leave"), the more common first. All of them: the page has to know when one is being asked
-// about. In a question, that is kept, unless it may be one of several: someone doesn't know the word,
-// so it is the next new one (questions/select.ts), or one to learn again.
+// about. In a question that is kept, unless it may be one of several.
 export async function lookUp(userId: number, token: string, questionId: number | undefined) {
   const text = bare(token);
-  const found = await db
-    .selectFrom("words as w")
-    .select([...COLUMNS, isNoted(userId).as("noted")])
-    .where(
-      "w.id",
-      "in",
-      sql<number>`(SELECT id FROM words WHERE lower(text) = ${text} UNION ${formOf(text)})`,
-    )
-    .orderBy("w.rank", (ob) => ob.asc().nullsLast())
-    .execute();
+  const senses = () =>
+    db
+      .selectFrom("words as w")
+      .select([...COLUMNS, isNoted(userId).as("noted")])
+      .where(
+        "w.id",
+        "in",
+        sql<number>`(SELECT id FROM words WHERE lower(text) = ${text} UNION ${formOf(text)})`,
+      )
+      .orderBy("w.rank", (ob) => ob.asc().nullsLast())
+      .execute();
+  const found = await senses();
   const [only, another] = found;
-  if (only && !another && questionId !== undefined) {
-    // But for the words the question asks about, which come with the answer. And once in an hour, for
-    // they may well go back to it while they read.
+  if (!only || another || questionId === undefined) return found;
+  await keep(userId, only.id, questionId);
+  return senses();
+}
+
+// Whoever looks a word up doesn't know it: it goes into their notebook, as one to learn or to learn
+// again. But not those the question asks about, which come with the answer; and once in an hour, for
+// they may well go back to it while they read. All of it or nothing, for the next time to try again.
+async function keep(userId: number, wordId: number, questionId: number) {
+  await db.transaction().execute(async (trx) => {
+    // One after the other, or two first words at once would each start a notebook.
+    await trx.selectFrom("users").select("id").where("id", "=", userId).forUpdate().execute();
     const { rows } = await sql`INSERT INTO lookups (user_id, word_id, question_id)
-      SELECT ${userId}, ${only.id}, q.id FROM questions q
+      SELECT ${userId}, ${wordId}, q.id FROM questions q
       WHERE q.id = ${questionId} AND NOT EXISTS (
-          SELECT 1 FROM question_words qw WHERE qw.question_id = q.id AND qw.word_id = ${only.id})
+          SELECT 1 FROM question_words qw WHERE qw.question_id = q.id AND qw.word_id = ${wordId})
         AND NOT EXISTS (
-          SELECT 1 FROM lookups l WHERE l.user_id = ${userId} AND l.word_id = ${only.id}
+          SELECT 1 FROM lookups l WHERE l.user_id = ${userId} AND l.word_id = ${wordId}
             AND l.question_id = q.id AND l.looked_at > now() - interval '1 hour')
-      RETURNING word_id`.execute(db);
-    if (rows.length > 0) await lookedUpAgain(userId, only.id);
-  }
-  return found;
+      RETURNING word_id`.execute(trx);
+    if (rows.length === 0) return;
+    await lookedUpAgain(trx, userId, wordId);
+    await noteWord(trx, userId, wordId);
+  });
 }
 
 // Finds each of the words typed in: itself, or what it is a form of.

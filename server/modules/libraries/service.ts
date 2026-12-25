@@ -11,14 +11,20 @@ export const hasQuestion = (word: ReturnType<typeof sql>) => sql<boolean>`EXISTS
 // Whether a word is in one of the libraries someone learns from.
 export const isLearned = (
   userId: number,
-  word: "uw.word_id" | "qw.word_id" | "l.word_id",
+  word: "uw.word_id" | "qw.word_id",
 ) => sql<boolean>`EXISTS (
   SELECT 1 FROM library_words lw JOIN user_libraries ul USING (library_id)
   WHERE ul.user_id = ${userId} AND lw.word_id = ${sql.ref(word)})`;
 
-// Where words go that someone comes across and wants to learn. It is one of their own libraries,
-// known by its name, and there from the first of them on.
+// Where the words go that someone looks up. It is one of their own libraries, known by its name, and
+// there from the first of them on.
 const NOTEBOOK = "生词本";
+
+// Whether it is in one they chose themselves: any but the notebook.
+export const isChosen = (userId: number, word: "l.word_id") => sql<boolean>`EXISTS (
+  SELECT 1 FROM library_words lw JOIN user_libraries ul USING (library_id)
+    JOIN libraries chosen ON chosen.id = library_id
+  WHERE ul.user_id = ${userId} AND lw.word_id = ${sql.ref(word)} AND chosen.name <> ${NOTEBOOK})`;
 
 export const isNoted = (userId: number) => sql<boolean>`EXISTS (
   SELECT 1 FROM libraries l JOIN library_words lw ON lw.library_id = l.id
@@ -91,44 +97,27 @@ export async function createLibrary(userId: number, name: string, executor: Exec
     .executeTakeFirstOrThrow();
 }
 
-// They learn from it from now on, and from the word soon: a new one is among few, and one they have
-// met comes back now.
-export async function noteWord(userId: number, wordId: number) {
-  await db.transaction().execute(async (trx) => {
-    // One after the other: two first words at once would each start a notebook.
-    await trx.selectFrom("users").select("id").where("id", "=", userId).forUpdate().execute();
-    let notebook = await trx
-      .selectFrom("libraries")
-      .select("id")
-      .where("owner_id", "=", userId)
-      .where("name", "=", NOTEBOOK)
-      .orderBy("id")
-      .executeTakeFirst();
-    if (!notebook) {
-      notebook = await createLibrary(userId, NOTEBOOK, trx);
-      await sql`INSERT INTO user_libraries (user_id, library_id, position)
-        SELECT ${userId}, ${notebook.id}, coalesce(max(position) + 1, 0)
-        FROM user_libraries WHERE user_id = ${userId}`.execute(trx);
-    }
-    const { rows: added } = await sql`INSERT INTO library_words (library_id, word_id)
-      SELECT ${notebook.id}, id FROM words WHERE id = ${wordId}
-      ON CONFLICT DO NOTHING RETURNING word_id`.execute(trx);
-    if (added.length === 0) return;
-    const { count } = await trx
-      .selectFrom("library_words")
-      .select(({ fn }) => fn.countAll<number>().as("count"))
-      .where("library_id", "=", notebook.id)
-      .executeTakeFirstOrThrow();
-    if (count > MOST_WORDS) {
-      throw new AppError(409, "too_many", `${NOTEBOOK}已满，最多收录 ${MOST_WORDS} 个单词`);
-    }
-    await trx
-      .updateTable("user_words")
-      .set({ due_at: sql<Date>`least(due_at, now())` })
-      .where("user_id", "=", userId)
-      .where("word_id", "=", wordId)
-      .execute();
-  });
+// Puts a word they looked up among the others, to learn it (questions/select.ts). Without room for it
+// nothing happens: they only wanted to know what it means.
+export async function noteWord(trx: Executor, userId: number, wordId: number) {
+  const own = await trx
+    .selectFrom("libraries")
+    .select(["id", "name"])
+    .where("owner_id", "=", userId)
+    .orderBy("id")
+    .execute();
+  let notebook = own.find(({ name }) => name === NOTEBOOK)?.id;
+  if (notebook === undefined) {
+    if (own.length >= MOST_LIBRARIES) return;
+    ({ id: notebook } = await createLibrary(userId, NOTEBOOK, trx));
+    await sql`INSERT INTO user_libraries (user_id, library_id, position)
+      SELECT ${userId}, ${notebook}, coalesce(max(position) + 1, 0)
+      FROM user_libraries WHERE user_id = ${userId}`.execute(trx);
+  }
+  await sql`INSERT INTO library_words (library_id, word_id)
+    SELECT ${notebook}::int, ${wordId}::int
+    WHERE (SELECT count(*) FROM library_words WHERE library_id = ${notebook}) < ${MOST_WORDS}
+    ON CONFLICT DO NOTHING`.execute(trx);
 }
 
 async function assertOwned(executor: Executor, userId: number, id: number) {
@@ -154,10 +143,11 @@ export async function ownLibrary(userId: number, id: number) {
   return { ...library, words };
 }
 
+// Takes what was changed, not the list as it was left: words may have come in since (noteWord).
 export async function updateLibrary(
   userId: number,
   id: number,
-  change: { name: string; wordIds: number[] },
+  change: { name: string; add: number[]; remove: number[] },
 ) {
   await db.transaction().execute(async (trx) => {
     await assertOwned(trx, userId, id);
@@ -166,14 +156,18 @@ export async function updateLibrary(
       .set({ name: change.name, updated_at: sql<Date>`now()` })
       .where("id", "=", id)
       .execute();
-    const ids = sql`${change.wordIds}::int[]`;
-    await sql`DELETE FROM library_words WHERE library_id = ${id} AND word_id <> ALL (${ids})`.execute(
-      trx,
-    );
+    await sql`DELETE FROM library_words
+      WHERE library_id = ${id} AND word_id = ANY (${change.remove}::int[])`.execute(trx);
     await sql`INSERT INTO library_words (library_id, word_id)
-      SELECT ${id}, w.id FROM words w WHERE w.id = ANY (${ids}) ON CONFLICT DO NOTHING`.execute(
-      trx,
-    );
+      SELECT ${id}, w.id FROM words w WHERE w.id = ANY (${change.add}::int[])
+      ON CONFLICT DO NOTHING`.execute(trx);
+    const { count } = await trx
+      .selectFrom("library_words")
+      .select(({ fn }) => fn.countAll<number>().as("count"))
+      .where("library_id", "=", id)
+      .executeTakeFirstOrThrow();
+    if (count > MOST_WORDS)
+      throw new AppError(409, "too_many", `每个词库最多 ${MOST_WORDS} 个单词`);
   });
 }
 
