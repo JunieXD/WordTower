@@ -64,13 +64,14 @@
 
 这些记录在注销账号时一并删除，“玩法说明”和注册页面有相应说明。新增需要记录的内容时，同步修改该说明，只记录有明确用途的数据。
 
-`scripts/memory.ts` 汇总这些数据：模型的预测与实际是否一致、完全忘记时仍能答对的比例、各题型用时、最难的单词、可能过难的题目，以及每百题学会的单词数（曾经答错、估计现在记得的单词），后者是比较算法改动时最重要的指标。复习记录积累到数千次后，用 `node scripts/memory.ts export` 导出，再用 [fsrs-optimizer](https://github.com/open-spaced-repetition/fsrs-optimizer) 拟合参数。在一万名 Anki 用户的数据上，拟合使 FSRS-7 的预测误差（log loss）从 0.340 降到 0.321，校准误差从 0.090 降到 0.061（[srs-benchmark](https://github.com/open-spaced-repetition/srs-benchmark)）。选择题可以猜对，拟合之前应先扣除猜测的影响。
+`scripts/memory.ts` 汇总这些数据：模型的预测与实际是否一致、完全忘记时仍能答对的比例、各题型用时、最难的单词、可能过难的题目，以及每百题学会的单词数（曾经答错、估计现在记得的单词），后者是比较算法改动时最重要的指标。复习记录积累到数千次后，用 `node scripts/memory.ts export` 导出，再用 [fsrs-optimizer](https://github.com/open-spaced-repetition/fsrs-optimizer) 拟合参数。在一万名 Anki 用户的数据上，拟合使 FSRS-7 的预测误差（log loss）从 0.340 降到 0.321，校准误差从 0.0895 降到 0.0615（[srs-benchmark](https://github.com/open-spaced-repetition/srs-benchmark)）。选择题可以猜对，拟合之前应先扣除猜测的影响。
 
 参考的研究：
 
 - 同一天内答对一次即可，分散到多天效果更好：三次回忆集中在一次学习中，一周后记得 26%，分散到三次学习中记得 68%（[Rawson 和 Dunlosky，2022](https://journals.sagepub.com/doi/full/10.1177/09637214221100484)）。
-- 认词练习效率较高，拼写练习有助于写出单词，适合搭配使用（[Nakata，2016](https://www.researchgate.net/publication/294443124_Effects_of_retrieval_formats_on_second_language_vocabulary_learning)）。
-- 反应时间可以反映记忆的牢固程度；数据不足时，单词本身的难度比学习者之间的差别更重要（[van der Velde 等，2024](https://link.springer.com/article/10.1007/s11257-024-09401-5)）。
+- 只需要认得单词时，认词练习更合适；需要写出单词时，应练习拼写（[Nakata，2016](https://www.degruyterbrill.com/document/doi/10.1515/iral-2015-0022/html)）。因此保留两类题型。
+- 根据是否答对和反应时间，可以估计每个单词的遗忘速度（[Sense 等，2016](https://onlinelibrary.wiley.com/doi/10.1111/tops.12183)）。因此记录答题用时。
+- 缺少数据时，根据单词的难度预测，通常比根据学习者的能力预测更准（[van der Velde 等，2024](https://link.springer.com/article/10.1007/s11257-024-09401-5)）。
 
 ## 手机
 
