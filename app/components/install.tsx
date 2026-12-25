@@ -48,7 +48,7 @@ export function Install() {
         type="button"
         aria-label="关闭"
         onClick={close}
-        className="-mr-2 grid size-10 place-items-center text-soft hover:text-ink"
+        className="-mr-2 grid size-11 place-items-center text-soft hover:text-ink"
       >
         <Icon name="close" />
       </button>

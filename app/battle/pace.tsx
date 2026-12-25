@@ -41,7 +41,7 @@ export function Pace({
           ? "已超时"
           : "无速答加成";
   return (
-    <div className="flex min-h-10 shrink-0 items-center gap-4">
+    <div className="flex min-h-11 shrink-0 items-center gap-4 sm:min-h-10">
       <div className="min-w-0 flex-1 text-sm leading-none whitespace-nowrap text-soft">
         <p className="flex items-center gap-2.5">
           <Icon name="hourglass" />

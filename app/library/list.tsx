@@ -47,7 +47,7 @@ export function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: nu
               type="button"
               aria-label={`移除 ${word.text}`}
               onClick={() => onRemove(word.id)}
-              className="-mr-2 grid size-10 place-items-center text-soft hover:text-bad"
+              className="-mr-2 grid size-11 place-items-center text-soft hover:text-bad"
             >
               <Icon name="close" />
             </button>

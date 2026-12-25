@@ -3,7 +3,7 @@ import { Compared } from "./detail.tsx";
 import { Finish, KeyHint, Paper, type Props, Stage } from "./stage.tsx";
 
 const chunkClass =
-  "key flex min-h-10 items-center gap-2 px-2.5 py-1 text-left leading-tight sm:min-h-11 sm:px-3 sm:text-lg";
+  "key flex min-h-11 items-center gap-2 px-2.5 py-1 text-left leading-tight sm:px-3 sm:text-lg";
 
 // A sentence to say in English, from the pieces it is made of and some that don't belong.
 export function Translate({

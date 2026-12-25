@@ -19,7 +19,7 @@ import { Rate } from "./rate.tsx";
 import { Rest } from "./rest.tsx";
 import { Scene, type SceneHandle } from "./scene.tsx";
 import { Sheet } from "./sheet.tsx";
-import { About, SkillKey } from "./skill.tsx";
+import { About, News, SkillKey } from "./skill.tsx";
 
 // Reasons for an answer to be refused after which the run is somewhere else than here: answered on
 // another device, past six in the morning, or a limit reached. It goes on from where it is now.
@@ -164,15 +164,18 @@ function Fight({ entered }: { entered: RunView }) {
         hint={run.hint}
         onAnswer={(given) => void answer(given)}
         pace={
-          <Pace run={run} clock={clock}>
-            <SkillKey
-              run={run}
-              byLetter={question.type !== "spelling"}
-              busy={moving || sending || result !== null}
-              onUse={() => void useSkill()}
-              onAbout={() => setAbout("hero")}
-            />
-          </Pace>
+          <>
+            <News enemy={run.fight.enemy} />
+            <Pace run={run} clock={clock}>
+              <SkillKey
+                run={run}
+                byLetter={question.type !== "spelling"}
+                busy={moving || sending || result !== null}
+                onUse={() => void useSkill()}
+                onAbout={() => setAbout("hero")}
+              />
+            </Pace>
+          </>
         }
         sheet={
           result && (
@@ -201,7 +204,7 @@ function Fight({ entered }: { entered: RunView }) {
           <Link
             to="/home"
             aria-label="返回主页，进度会保留"
-            className="key grid size-10 place-items-center"
+            className="key grid size-11 place-items-center sm:size-10"
           >
             <Icon name="back" />
           </Link>
@@ -225,7 +228,7 @@ function SoundKey() {
         turnSound(!on);
         setOn(!on);
       }}
-      className="key grid size-10 place-items-center"
+      className="key grid size-11 place-items-center sm:size-10"
     >
       <Icon name={on ? "sound" : "muted"} />
     </button>

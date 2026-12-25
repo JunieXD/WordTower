@@ -4,7 +4,7 @@ import { Icon, type IconName } from "./icon.tsx";
 
 const LOOKS = { main: "key-main", plain: "", danger: "key-danger" };
 const SIZES = {
-  sm: "min-h-10 px-3.5 text-sm sm:min-h-9 sm:px-3",
+  sm: "min-h-11 px-3.5 text-sm sm:min-h-9 sm:px-3",
   md: "min-h-11 px-4 text-base",
   lg: "min-h-13 px-6 text-lg sm:min-h-14",
 };
@@ -181,8 +181,9 @@ export function TextArea({
   );
 }
 
+// Safari on phones enlarges the whole page for text to fill in below 16 pixels.
 export const inputClass =
-  "slot block min-h-12 w-full appearance-none px-3.5 py-2 text-base text-ink placeholder:text-soft/80 focus-visible:outline-offset-0";
+  "slot block min-h-12 w-full appearance-none px-3.5 py-2 text-lg text-ink sm:text-base placeholder:text-soft/80 focus-visible:outline-offset-0";
 
 // Whether an answer was right.
 export function Verdict({ right, className = "" }: { right: boolean; className?: string }) {

@@ -9,28 +9,31 @@ function fit() {
   const set = (name, pixels) => style.setProperty(name, `${pixels / dense}px`);
 
   // From small to large: about these sizes, each so many steps above the last at least. Below two
-  // pixels a whole step is too much for the small ones: half of one will do.
-  const fine = dense < 2 ? 0.5 : 1;
+  // pixels a whole step is too much for the small ones: half of one will do. So it will for all of
+  // them on a phone with pixels too fine to tell which came out wider.
+  const fine = !wide && dense >= 2.5;
+  const small = fine || dense < 2 ? 0.5 : 1;
+  const large = fine ? 0.5 : 1;
   let step = 0;
   for (const [name, size, more, grain] of [
-    ["--fs-sm", 12.5, fine, fine],
-    ["--fs-base", 16.5, fine, fine],
-    ["--fs-lg", wide ? 24 : 19, 0, 1],
-    ["--fs-xl", wide ? 24 : 26, wide ? 0 : 1, 1],
-    ["--fs-3xl", wide ? 36 : 40, 1, 1],
-    ["--fs-5xl", 54, 1, 1],
+    ["--fs-sm", wide ? 12.5 : 11.9, small, small],
+    ["--fs-base", wide ? 16.5 : 14.7, small, small],
+    ["--fs-lg", wide ? 24 : 17, 0, large],
+    ["--fs-xl", wide ? 24 : 23, wide ? 0 : large, large],
+    ["--fs-3xl", 36, large, large],
+    ["--fs-5xl", wide ? 54 : 49, large, large],
   ]) {
     const about = Math.round((size * dense) / 12 / grain);
     step = grain * Math.max(about, Math.ceil((step + more) / grain));
     set(name, 12 * step);
   }
-  // The pixel of frames and buttons, and those of the pictures, the smaller for a figure in a frame.
-  set("--u", Math.round((wide ? 2.5 : 3) * dense));
-  set("--px", Math.round((wide ? 2.5 : 2) * dense));
+  // The pixel of frames and buttons, and those of the pictures, the smaller for a figure in a frame
+  // and for the fight on a phone.
+  set("--u", Math.round((wide ? 2.5 : 2.6) * dense));
+  set("--px", Math.round((wide ? 2.5 : 1.85) * dense));
   set("--px-small", Math.round(1.5 * dense));
-  // What every distance is a multiple of; Tailwind's own on phones, where fingers need the room.
-  if (wide) set("--spacing", Math.round(3.5 * dense));
-  else style.removeProperty("--spacing");
+  // What every distance is a multiple of.
+  set("--spacing", Math.round((wide ? 3.5 : 3.7) * dense));
 }
 fit();
 addEventListener("resize", fit);

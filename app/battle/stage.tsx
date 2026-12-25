@@ -44,13 +44,16 @@ export function Stage({
   children: ReactNode;
 }) {
   const answered = Boolean(sheet);
-  // The word it was about, or what was put in the wrong place, may be further down.
+  // The word it was about, or what was put in the wrong place, may be out of sight.
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (answered)
-      scroller.current
-        ?.querySelector("mark, .key-wrong")
-        ?.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
+    const { current } = scroller;
+    if (!answered || !current) return;
+    // It may still be gliding to the last blank, past what is in sight right now.
+    current.scrollTo({ top: current.scrollTop });
+    current
+      .querySelector("mark, .key-wrong")
+      ?.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
   }, [answered]);
   return (
     <div className="flex min-h-0 flex-1 flex-col short:mx-auto short:w-full short:max-w-4xl short:flex-row">

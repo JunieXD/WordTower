@@ -1,8 +1,10 @@
+import { useEffect, useState } from "react";
 import { canUseSkill, isSealed, skillCost } from "../../shared/battle.ts";
-import { BLESSINGS, HEROES, MONSTERS } from "../../shared/cast.ts";
+import { BLESSINGS, HEROES, type Monster, MONSTERS } from "../../shared/cast.ts";
 import type { RunView } from "../../shared/run.ts";
 import { Actions, Dialog } from "../components/dialog.tsx";
 import { Button } from "../components/ui.tsx";
+import { keep, kept } from "../kept.ts";
 import { KeyHint } from "./stage.tsx";
 
 // The hero's skill, with the right answers it still needs. Pressed too early it says what it does.
@@ -36,7 +38,7 @@ export function SkillKey({
       disabled={busy}
       aria-label={`技能${skill.name}，${ready ? "可以使用" : state}`}
       onClick={ready ? onUse : onAbout}
-      className={`key flex h-10 shrink-0 items-center gap-2.5 px-3.5 leading-none ${ready ? "key-main" : ""}`}
+      className={`key flex h-11 shrink-0 sm:h-10 items-center gap-2.5 px-3.5 leading-none ${ready ? "key-main" : ""}`}
     >
       {byLetter && <KeyHint>S</KeyHint>}
       {skill.name}
@@ -53,6 +55,28 @@ export function SkillKey({
         </span>
       )}
     </button>
+  );
+}
+
+// The monsters whose power someone has been told about here.
+const MET = "met-monsters";
+const metHere = () => kept(MET)?.split(",") ?? [];
+
+// What a monster can do, said beside the first question someone fights it with.
+export function News({ enemy }: { enemy: Monster }) {
+  const { name, power } = MONSTERS[enemy];
+  const [isNew] = useState(() => power !== null && !metHere().includes(enemy));
+  useEffect(() => {
+    if (isNew) keep(MET, [...metHere(), enemy].join(","));
+  }, [isNew, enemy]);
+  if (!isNew) return null;
+  return (
+    <p className="shrink-0 text-sm text-soft">
+      <span className="text-gold">
+        {name}，{power?.name}：
+      </span>
+      {power?.text}
+    </p>
   );
 }
 

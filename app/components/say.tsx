@@ -25,7 +25,7 @@ export function Say({ word }: { word: string }) {
       type="button"
       aria-label={`朗读 ${word}`}
       onClick={() => say(word)}
-      className="relative -my-2 inline-grid size-10 place-items-center align-middle text-soft hover:text-link active:translate-y-(--u)"
+      className="relative -my-2 inline-grid size-11 place-items-center align-middle text-soft hover:text-link active:translate-y-(--u)"
     >
       <Icon name="sound" />
     </button>

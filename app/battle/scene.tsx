@@ -7,7 +7,6 @@ import type { BattleEvent } from "../../shared/schemas.ts";
 import arrow from "../assets/arrow.webp";
 import { Icon, type IconName } from "../components/icon.tsx";
 import { Meter } from "../components/ui.tsx";
-import { keep, kept } from "../kept.ts";
 import { sound } from "../sound.ts";
 import { Actor, HERO_SHEETS, MONSTER_SHEETS, still } from "../world/actor.ts";
 import { Figure, px } from "../world/figure.tsx";
@@ -38,10 +37,6 @@ export type SceneHandle = {
 
 // What hurts without a blow.
 const HARMS = { poison: "中毒", fireball: "火球", shadow: "暗影" };
-
-// The monsters whose power someone has been told about here, and how long that stays.
-const MET = "met-monsters";
-const NEWS_MS = 6500;
 
 const startingAt = (x: string) => [{ transform: `translateX(${x})` }, { transform: "none" }];
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -95,12 +90,6 @@ export function Scene({
   const [shown, setShown] = useState(() => shownOf(start));
   const [popups, setPopups] = useState<Popup[]>([]);
   const popupId = useRef(0);
-  const [news, setNews] = useState<Monster | null>(null);
-  useEffect(() => {
-    if (!news) return undefined;
-    const timer = setTimeout(() => setNews(null), NEWS_MS);
-    return () => clearTimeout(timer);
-  }, [news]);
   const [first] = useState(start.fight.enemy);
   const heroSheet = HERO_SHEETS[hero];
   const queue = useRef({ last: Promise.resolve(), length: 0 });
@@ -135,14 +124,6 @@ export function Scene({
     const id = ++popupId.current;
     setPopups((list) => [...list, { id, side, text, className }]);
     setTimeout(() => setPopups((list) => list.filter((popup) => popup.id !== id)), 1300);
-  }
-
-  // Says what a monster can do the first time someone meets it.
-  function introduce(monster: Monster) {
-    const met = kept(MET)?.split(",") ?? [];
-    if (met.includes(monster) || !MONSTERS[monster].power) return;
-    keep(MET, [...met, monster].join(","));
-    setNews(monster);
   }
 
   // The one who is hit turns white for a moment, and the ground shakes.
@@ -216,7 +197,6 @@ export function Scene({
       ]);
       void actors.hero.play("idle");
       void actors.enemy.play("idle");
-      introduce(shown.enemy);
     },
 
     async play(events: BattleEvent[]) {
@@ -341,7 +321,6 @@ export function Scene({
       void actors.enemy.play("walk");
       await move(enemyImage.current, startingAt("60vw"), time(600));
       void actors.enemy.play("idle");
-      introduce(event.enemy);
     },
 
     change(run: RunView, name?: string) {
@@ -371,7 +350,7 @@ export function Scene({
     <Hall
       wall={wall}
       floor={shown.floor}
-      className="h-[clamp(calc(62*var(--px)),22*var(--vh),calc(124*var(--px)))] [--gap:46] [--sink:8] sm:h-[clamp(calc(62*var(--px)),28*var(--vh),calc(124*var(--px)))] sm:[--gap:60] roomy:[--sink:0] short:h-[calc(44*var(--px))]"
+      className="h-[clamp(calc(62*var(--px)),22*var(--vh),calc(124*var(--px)))] [--gap:50] [--sink:8] max-sm:[--px:var(--px-small)] sm:h-[clamp(calc(62*var(--px)),28*var(--vh),calc(124*var(--px)))] sm:[--gap:60] roomy:[--sink:0] short:h-[calc(44*var(--px))]"
     >
       <div ref={stage} className="absolute inset-x-0 top-0 bottom-[calc(-1*var(--sink)*var(--px))]">
         <Figure sheet={heroSheet} image={heroImage} ground={20} style={at.hero} />
@@ -425,16 +404,6 @@ export function Scene({
           {enemy.power && <span className="text-[#ffd047]">{enemy.power.name}</span>}
         </Health>
       </div>
-      <output className="pointer-events-none absolute inset-x-0 top-12 grid justify-items-center px-3 text-sm sm:top-17 short:hidden">
-        {news && (
-          <span className="rise max-w-md bg-edge/90 px-3 py-1.5">
-            <span className="text-[#ffd047]">
-              {MONSTERS[news].name}，{MONSTERS[news].power?.name}：
-            </span>
-            {MONSTERS[news].power?.text}
-          </span>
-        )}
-      </output>
       <div className="absolute inset-x-0 bottom-0 z-10 flex justify-between p-2.5 sm:p-4 short:p-2">
         {children}
       </div>
