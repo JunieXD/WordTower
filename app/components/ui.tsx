@@ -185,6 +185,27 @@ export function TextArea({
 export const inputClass =
   "slot block min-h-12 w-full appearance-none px-3.5 py-2 text-lg text-ink sm:text-base placeholder:text-soft/80 focus-visible:outline-offset-0";
 
+// Where someone types what they are looking for.
+export const Search = ({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) => (
+  <input
+    type="search"
+    value={value}
+    maxLength={40}
+    aria-label={label}
+    placeholder={label}
+    onChange={(event) => onChange(event.target.value)}
+    className={inputClass}
+  />
+);
+
 // Whether an answer was right.
 export function Verdict({ right, className = "" }: { right: boolean; className?: string }) {
   return (

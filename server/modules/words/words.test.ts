@@ -88,8 +88,9 @@ test("the words someone has met, by how they stand", async () => {
       remembered(id, unchosen?.id ?? 0, { due_at: days(-2) }),
     ])
     .execute();
-  const met = (query: { only?: "due" | "going" | "firm"; after?: string; due?: string } = {}) =>
-    ok(api.words.met.$get({ query }));
+  const met = (
+    query: { only?: "due" | "going" | "firm"; after?: string; due?: string; q?: string } = {},
+  ) => ok(api.words.met.$get({ query }));
   const all = await met();
   expect(all).toMatchObject({ counts: { due: 1, going: 2, firm: 1 }, more: false });
   expect(all.words.map(({ text, standing }) => [text, standing])).toEqual([
@@ -100,6 +101,12 @@ test("the words someone has met, by how they stand", async () => {
   ]);
   expect(all.words[1]).toMatchObject({ lapses: 2, meaning: `n. ${due?.text ?? ""}` });
   expect((await met({ only: "firm" })).words.map(({ text }) => text)).toEqual([firm?.text]);
+  // Looked for by the word or by what it means.
+  expect((await met({ q: due?.text.toUpperCase() ?? "" })).words.map(({ text }) => text)).toEqual([
+    due?.text,
+  ]);
+  expect((await met({ q: `n. ${soon?.text ?? ""}`, only: "going" })).words.length).toBe(1);
+  expect((await met({ q: `n. ${soon?.text ?? ""}`, only: "firm" })).words).toEqual([]);
   expect(await ok(api.me.$get())).toMatchObject({ due: all.counts.due, learned: 4 });
 
   // With no question about it answered, there is none to show; and nobody sees anyone else's.

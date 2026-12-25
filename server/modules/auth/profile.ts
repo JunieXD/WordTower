@@ -59,7 +59,7 @@ export async function profileOf(viewer: Viewer) {
       .executeTakeFirstOrThrow(),
     db
       .selectFrom("runs")
-      .select(["floor", "hp"])
+      .select(["id", "day", "floor", "hp"])
       .where("user_id", "=", id)
       .where("day", "is", null)
       .where("ended_at", "is", null)

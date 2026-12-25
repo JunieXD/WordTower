@@ -28,7 +28,8 @@ test("someone new plays a run without an account, to the end, and then another",
   await expect(page.getByText(/回答正确|回答错误/)).toBeVisible();
   await goOn(page).click();
   // Back to the menu and in again: it goes on where it was.
-  await page.getByRole("link", { name: /返回主页/ }).click();
+  await press(page, "离开战斗");
+  await page.getByRole("link", { name: "返回主页" }).click();
   await page.getByRole("link", { name: /^继续闯塔/ }).click();
 
   for (let i = 0; i < 40; i++) {
@@ -38,7 +39,7 @@ test("someone new plays a run without an account, to the end, and then another",
     if (last) break;
   }
   await expect(page.getByText("本局结束")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "答错的单词" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^答错的题目/ })).toBeVisible();
   await page.getByRole("button", { name: "再次挑战" }).click();
   await expect(page.getByText("本局结束")).toBeHidden();
   await expect(page.getByText("100/100")).toBeVisible();
@@ -46,8 +47,8 @@ test("someone new plays a run without an account, to the end, and then another",
 
   await page.goto("/history");
   await page.getByRole("link", { name: /第 1 次闯塔/ }).click();
-  await page.getByRole("button", { name: /仅看答错的/ }).click();
-  await expect(page.getByRole("button", { name: "查看全部题目" })).toBeVisible();
+  await page.getByRole("button", { name: /^\d+ ?答错$/ }).click();
+  await expect(page.getByRole("button", { name: /^回答正确/ })).toHaveCount(0);
 
   // And keeps it all with an account.
   const name = newName();
@@ -78,6 +79,8 @@ test("someone new plays a run without an account, to the end, and then another",
 });
 
 test("the daily challenge, and the ranking", async ({ page }) => {
+  // To its end, too.
+  test.slow();
   const name = await register(page);
   await page.goto("/ranking");
   await page.getByRole("link", { name: "开始挑战" }).click();

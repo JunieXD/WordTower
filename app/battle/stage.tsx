@@ -1,6 +1,7 @@
-import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, use, useEffect, useRef } from "react";
 import type { AnswerResult, AskedQuestion, Hint } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
+import { LookBack } from "../components/hold.ts";
 import { Icon } from "../components/icon.tsx";
 import { Button, Panel } from "../components/ui.tsx";
 
@@ -20,10 +21,25 @@ export type Props<T extends AskedQuestion["type"]> = {
   onAnswer: (answer: Answer) => void;
 };
 
-// The window with the question in it.
-export const Paper = (props: { children: ReactNode }) => (
-  <Panel {...props} className="p-4! sm:p-5!" />
-);
+// The window with the question in it, and in its corner the way back to the one before.
+export function Paper({ children }: { children: ReactNode }) {
+  const lookBack = use(LookBack);
+  return (
+    <Panel className="p-4! sm:p-5!">
+      {lookBack && (
+        <button
+          type="button"
+          onClick={lookBack}
+          // Above a line that stays in sight while the rest scrolls (translate.tsx).
+          className="linked relative z-20 float-right -mt-3 -mr-2 mb-0.5 ml-2 h-11 px-2 text-sm"
+        >
+          上一题
+        </button>
+      )}
+      {children}
+    </Panel>
+  );
+}
 
 // What there is to read, which scrolls by itself, and below it, always in the same place and under
 // the thumb of whoever holds a phone, what there is to press: `keys` and what `finish`es the answer, or

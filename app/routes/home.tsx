@@ -4,10 +4,12 @@ import { canAfford, heroOf } from "../../shared/battle.ts";
 import { HEROES } from "../../shared/cast.ts";
 import { dayOf, nextDayStart } from "../../shared/day.ts";
 import { api, ask } from "../api.ts";
+import { EndRun } from "../battle/leave.tsx";
 import { Goals } from "../components/goals.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Install } from "../components/install.tsx";
 import { Lately } from "../components/lately.tsx";
+import { toast } from "../components/toast.tsx";
 import { ButtonLink, Panel, rowClass, RowText } from "../components/ui.tsx";
 import { currentMe } from "../session.ts";
 import { Outside } from "../world/outside.tsx";
@@ -22,6 +24,8 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
   const { mine, ranking } = daily;
   const guest = me.username === null;
   const hero = HEROES[heroOf(daily.day)].name;
+  const [ending, setEnding] = useState(false);
+  const { revalidate } = useRevalidator();
   return (
     <div className="grid gap-6">
       <Panel className="p-0!">
@@ -42,6 +46,26 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
             <Icon name="sword" />
             {me.climbing ? `继续闯塔，第 ${me.climbing.floor} 层` : "开始闯塔"}
           </ButtonLink>
+          {me.climbing && (
+            <button
+              type="button"
+              onClick={() => setEnding(true)}
+              className="linked mx-auto mt-1 block min-h-11 px-3 text-sm"
+            >
+              结束本局
+            </button>
+          )}
+          {me.climbing && ending && (
+            <EndRun
+              run={me.climbing}
+              onEnded={({ floor }) => {
+                setEnding(false);
+                toast(`本局已结束，到达第 ${floor} 层`);
+                void revalidate();
+              }}
+              onClose={() => setEnding(false)}
+            />
+          )}
           <div className="mt-4 empty:hidden">
             <Lately me={me} />
           </div>
@@ -107,6 +131,9 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
           <RowText icon="hourglass" value={me.due}>
             待复习单词
           </RowText>
+        </Link>
+        <Link to="/history?view=wrong" className={rowClass}>
+          <RowText icon="pencil">错题</RowText>
         </Link>
         <Link to="/upgrade" className={rowClass}>
           <RowText icon="coin" value={me.coins}>

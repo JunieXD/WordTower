@@ -2,7 +2,7 @@ import { sql } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 import { dayOf } from "../../../shared/day.ts";
 import { Answer, Question } from "../../../shared/schemas.ts";
-import { db } from "../../platform/db.ts";
+import { containing, db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 
 const PAGE = 20;
@@ -60,6 +60,7 @@ const answersOf = (userId: number) =>
       join.onRef("f.question_id", "=", "a.question_id").on("f.user_id", "=", userId),
     )
     .select((eb) => [
+      "a.run_id as runId",
       "a.no",
       "a.floor",
       "a.correct",
@@ -97,6 +98,44 @@ export async function runDetail(userId: number, runId: number) {
   const [run] = rows;
   if (!run) throw new AppError(404, "not_found", "未找到该记录");
   return { run: withState(run), answers: answers.map(shown) };
+}
+
+// One of the questions of a run.
+export async function answerIn(userId: number, runId: number, no: number) {
+  const answer = await answersOf(userId)
+    .where("a.run_id", "=", runId)
+    .where("a.no", "=", no)
+    .executeTakeFirst();
+  if (!answer) throw new AppError(404, "not_found", "未找到该题");
+  return shown(answer);
+}
+
+const MISTAKES = 30;
+
+// What someone got wrong in all of their runs, the last first: `before` a time, for the pages after the
+// first one, and with what they are `looking` for in the question or its words.
+export async function mistakes(
+  userId: number,
+  before: string | undefined,
+  looking: string | undefined,
+) {
+  const like = containing(looking ?? "");
+  const answers = await answersOf(userId)
+    .where("a.correct", "=", false)
+    .$if(before !== undefined, (qb) => qb.where("a.answered_at", "<", new Date(before ?? 0)))
+    .$if(looking !== undefined, (qb) =>
+      qb.where(sql<boolean>`(EXISTS (
+          SELECT 1 FROM question_words qw JOIN words w ON w.id = qw.word_id
+          WHERE qw.question_id = q.id AND (w.text ILIKE ${like} OR w.meaning ILIKE ${like}))
+        -- Without the brackets around the words it is about.
+        OR EXISTS (
+          SELECT 1 FROM jsonb_path_query(q.content, '$.** ? (@.type() == "string")') said
+          WHERE translate(said #>> '{}', '[]', '') ILIKE ${like}))`),
+    )
+    .orderBy("a.answered_at", "desc")
+    .limit(MISTAKES + 1)
+    .execute();
+  return { answers: answers.slice(0, MISTAKES).map(shown), more: answers.length > MISTAKES };
 }
 
 const LAST = 3;

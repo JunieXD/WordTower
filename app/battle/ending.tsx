@@ -1,17 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useRevalidator } from "react-router";
-import { canAfford, REVENGE } from "../../shared/battle.ts";
+import { canAfford } from "../../shared/battle.ts";
 import { DAILY_QUESTIONS, type Stop } from "../../shared/limits.ts";
-import { markedWords } from "../../shared/question.ts";
 import type { RunView } from "../../shared/run.ts";
-import { type Answered, api, ask, type Me, type RunDetail } from "../api.ts";
+import { api, ask, type Me, type RunDetail } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
 import { Lately } from "../components/lately.tsx";
 import { Gains } from "../components/run.tsx";
-import { Say } from "../components/say.tsx";
 import { Button, ButtonLink, Panel } from "../components/ui.tsx";
-import { sensesOf } from "../components/word.tsx";
 import { refreshMe } from "../session.ts";
+import { AnswerList } from "./answers.tsx";
 import { Below } from "./below.tsx";
 
 // In the middle of a run, when someone has had all they can for now. It waits for them.
@@ -40,26 +38,6 @@ export function Stopped({ run, stop }: { run: RunView; stop: Stop }) {
       </Panel>
     </Below>
   );
-}
-
-// The words that went wrong, each once, with what they mean.
-function missedIn(answers: Answered[]) {
-  const missed = new Map<string, string>();
-  for (const item of answers) {
-    if (item.correct) continue;
-    if (item.type === "context") {
-      missed.set(item.words[0]?.text ?? "", item.content.meaning);
-      continue;
-    }
-    const filled = item.given.type === "cloze" ? item.given.words : [];
-    const right = item.type === "cloze" ? markedWords(item.content.text) : [];
-    for (const { text, meaning } of item.words) {
-      const blank = right.findIndex((word) => word.toLowerCase() === text.toLowerCase());
-      if (blank >= 0 && filled[blank] === right[blank]) continue;
-      if (!missed.has(text)) missed.set(text, sensesOf(meaning)[0] ?? "");
-    }
-  }
-  return [...missed];
 }
 
 type Summary = { detail: RunDetail; me: Me | null };
@@ -91,7 +69,7 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
   const { revalidate, state } = useRevalidator();
   const { detail, me } = summary ?? {};
   const daily = run.day !== null;
-  const missed = detail ? missedIn(detail.answers) : [];
+  const missed = detail?.answers.filter(({ correct }) => !correct) ?? [];
 
   return (
     <Below>
@@ -131,27 +109,19 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
         </div>
       </div>
       {missed.length > 0 && (
-        <Panel>
-          <div className="mb-2 flex items-baseline justify-between gap-3">
-            <h2 className="text-lg">答错的单词</h2>
+        <Panel className="p-0!">
+          <div className="flex items-baseline justify-between gap-3 px-4 pt-3 sm:px-5">
+            <h2 className="text-lg">答错的题目（{missed.length}）</h2>
             <Link to={`/history/${run.id}`} className="linked p-1">
               查看全部题目
             </Link>
           </div>
-          <dl className="lined">
-            {missed.map(([word, meaning]) => (
-              <div key={word} className="flex items-baseline gap-3 py-2">
-                <dt className="shrink-0 text-lg">
-                  <span lang="en">{word}</span>
-                  <Say word={word} />
-                </dt>
-                <dd className="min-w-0 text-soft">{meaning}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-sm text-soft">
-            这些单词会优先安排复习。再次遇到时答对，伤害提高 {REVENGE}%。
+          <p className="px-4 pt-1 pb-3 text-sm text-soft sm:px-5">
+            点开可以查看原题和解析。这些单词会优先安排复习。
           </p>
+          <div className="border-t-[length:var(--u)] border-line">
+            <AnswerList answers={missed} end={({ floor }) => `第 ${floor} 层`} />
+          </div>
         </Panel>
       )}
     </Below>

@@ -22,7 +22,7 @@ async function attempt(request: Request, tooLong: number) {
 // What can be asked again without anything happening twice. An answer has a number, so that one
 // which got there isn't counted again (server/modules/runs/service.ts), and so has whatever else is done
 // in a run (moves.ts).
-const AGAIN = /^(?:GET|PUT) |^POST \/api\/runs(?:\/\d+\/(?:answers|skill|rest))?$/;
+const AGAIN = /^(?:GET|PUT) |^POST \/api\/runs(?:\/\d+\/(?:answers|skill|rest|end))?$/;
 const WAITS = [700, 1500, 3000];
 
 // Phones lose their network in lifts, and a new version takes the server away for two seconds: says

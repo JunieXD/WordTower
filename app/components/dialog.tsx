@@ -24,6 +24,8 @@ export function Dialog({
       aria-label={title}
       className="window w-[min(27rem,calc(100vw-2rem))] p-5 sm:p-6"
       onCancel={(event) => {
+        // React hands on to this one what a dialog within it was told.
+        if (event.target !== ref.current) return;
         event.preventDefault();
         onClose();
       }}

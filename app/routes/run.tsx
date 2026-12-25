@@ -1,11 +1,10 @@
-import { useState } from "react";
-import { QUESTION_NAMES } from "../../shared/question.ts";
+import { useDeferredValue, useState } from "react";
 import { SITE } from "../../shared/site.ts";
-import { type Answered, api, ask } from "../api.ts";
-import { Detail } from "../battle/detail.tsx";
-import { Rate } from "../battle/rate.tsx";
+import { api, ask } from "../api.ts";
+import { AnswerList, kindOf, textOf } from "../battle/answers.tsx";
+import { Icon } from "../components/icon.tsx";
 import { Gains, runTitle, when } from "../components/run.tsx";
-import { Button, PageTitle, Panel, Verdict } from "../components/ui.tsx";
+import { ButtonLink, inputClass, PageTitle, Panel, Search } from "../components/ui.tsx";
 import { signedIn } from "../session.ts";
 import type { Route } from "./+types/run.ts";
 
@@ -16,10 +15,30 @@ export async function clientLoader({ request, params }: Route.ClientLoaderArgs) 
   return ask(api.runs[":id"].$get({ param: { id: params.id } }));
 }
 
+const PARTS = [
+  { only: "all", name: "全部" },
+  { only: "wrong", name: "答错" },
+  { only: "right", name: "答对" },
+] as const;
+
+// Below this many they are all in sight.
+const FEW = 8;
+
 export default function RunPage({ loaderData: { run, answers } }: Route.ComponentProps) {
-  const [onlyWrong, setOnlyWrong] = useState(false);
-  const wrong = answers.filter((item) => !item.correct);
-  const shown = onlyWrong ? wrong : answers;
+  const [only, setOnly] = useState<(typeof PARTS)[number]["only"]>("all");
+  const [kind, setKind] = useState("");
+  const [looking, setLooking] = useState("");
+  const wanted = useDeferredValue(looking.trim().toLowerCase());
+  const kinds = [...new Set(answers.map(kindOf))];
+  const all = answers.filter(
+    (item) =>
+      (kind === "" || kindOf(item) === kind) && (wanted === "" || textOf(item).includes(wanted)),
+  );
+  const found = {
+    all,
+    wrong: all.filter(({ correct }) => !correct),
+    right: all.filter(({ correct }) => correct),
+  };
   return (
     <>
       <PageTitle icon={run.day === null ? "tower" : "sun"} parent="/history">
@@ -31,43 +50,61 @@ export default function RunPage({ loaderData: { run, answers } }: Route.Componen
         <p className="mt-2 text-sm text-soft">
           {when(run.startedAt)} 开始{run.endedAt !== null && `，${when(run.endedAt)} 结束`}
         </p>
+        {run.open && (
+          <ButtonLink to={run.day === null ? "/combat" : "/combat/daily"} className="mt-4">
+            继续本局
+          </ButtonLink>
+        )}
       </Panel>
-      {wrong.length > 0 && wrong.length < answers.length && (
-        <Button
-          look="plain"
-          className="mb-6"
-          aria-pressed={onlyWrong}
-          onClick={() => setOnlyWrong(!onlyWrong)}
-        >
-          {onlyWrong ? "查看全部题目" : `仅看答错的 ${wrong.length} 题`}
-        </Button>
-      )}
-      <ol className="grid gap-6">
-        {shown.map((item) => (
-          <li key={item.no}>
-            <Item item={item} />
-          </li>
-        ))}
-      </ol>
+      <Panel className="p-0!">
+        <fieldset aria-label="作答结果" className="grid grid-cols-3">
+          {PARTS.map((part) => (
+            <button
+              key={part.only}
+              type="button"
+              aria-pressed={part.only === only}
+              onClick={() => setOnly(part.only)}
+              className="tab flex min-h-16 flex-col items-center justify-center gap-1"
+            >
+              <span className="text-lg leading-none">{found[part.only].length}</span>
+              <span className="text-sm">{part.name}</span>
+            </button>
+          ))}
+        </fieldset>
+        {answers.length > FEW && (
+          <div className="flex gap-3 p-4 sm:px-5">
+            <div className="min-w-0 flex-1">
+              <Search label="搜索单词或释义" value={looking} onChange={setLooking} />
+            </div>
+            {kinds.length > 1 && (
+              <label className="relative">
+                <span className="sr-only">题型</span>
+                <select
+                  value={kind}
+                  onChange={(event) => setKind(event.target.value)}
+                  className={`${inputClass} pr-9`}
+                >
+                  <option value="">全部题型</option>
+                  {kinds.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+                <Icon
+                  name="next"
+                  className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rotate-90 text-soft"
+                />
+              </label>
+            )}
+          </div>
+        )}
+        {found[only].length === 0 ? (
+          <p className="px-4 py-5 text-soft sm:px-5">没有符合条件的题目。</p>
+        ) : (
+          <div className="border-t-[length:var(--u)] border-line">
+            <AnswerList answers={found[only]} end={({ floor }) => `第 ${floor} 层`} />
+          </div>
+        )}
+      </Panel>
     </>
-  );
-}
-
-function Item({ item }: { item: Answered }) {
-  const { correct, type, no, floor, id, rating } = item;
-  return (
-    <Panel>
-      <div className="mb-3 iconed text-soft">
-        <Verdict right={correct} className="text-lg" />
-        <span className="sr-only">{correct ? "回答正确" : "回答错误"}</span>
-        <span className="flex-1">
-          {no}. {item.given.type === "spelling" ? "单词拼写" : QUESTION_NAMES[type]}，第 {floor} 层
-        </span>
-        <div className="-mr-2">
-          <Rate questionId={id} before={rating ?? 0} />
-        </div>
-      </div>
-      <Detail item={item} />
-    </Panel>
   );
 }

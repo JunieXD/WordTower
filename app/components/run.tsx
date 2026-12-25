@@ -37,6 +37,9 @@ export function Gains({
   );
 }
 
+export const dayIn = (iso: string) =>
+  new Date(iso).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
+
 export function when(iso: string) {
   return new Date(iso).toLocaleString("zh-CN", {
     month: "numeric",

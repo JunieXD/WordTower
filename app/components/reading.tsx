@@ -124,8 +124,11 @@ export function Reading({
     const onScroll = () => {
       if (Math.abs(on.getBoundingClientRect().bottom - line.top) > 1) close();
     };
-    const onKey = ({ key }: KeyboardEvent) => {
-      if (key === "Escape") close();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Only this, not the dialog the text may be in.
+      event.preventDefault();
+      close();
     };
     addEventListener("pointerdown", onPress);
     addEventListener("scroll", onScroll, { capture: true });

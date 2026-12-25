@@ -47,7 +47,17 @@ export const Id = z
   .int()
   .min(1)
   .max(2 ** 31 - 1);
-export const idParam = zValidator("param", z.object({ id: z.coerce.number().pipe(Id) }), refuse);
+export const PathId = z.coerce.number().pipe(Id);
+export const param = <T extends z.ZodType>(schema: T) => zValidator("param", schema, refuse);
+export const idParam = param(z.object({ id: PathId }));
+
+// What someone is looking for in a list; undefined when it is nothing.
+export const Looking = z
+  .string()
+  .trim()
+  .max(40)
+  .transform((text) => (text === "" ? undefined : text))
+  .optional();
 
 // Set by the reverse proxy.
 export function clientIp(c: Context) {

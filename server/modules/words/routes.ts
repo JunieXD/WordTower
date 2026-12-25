@@ -1,6 +1,15 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { body, type Env, Id, idParam, query, signedIn, withAccount } from "../../platform/http.ts";
+import {
+  body,
+  type Env,
+  Id,
+  idParam,
+  Looking,
+  query,
+  signedIn,
+  withAccount,
+} from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
 import { answersAbout } from "../runs/history.ts";
 import * as words from "./service.ts";
@@ -35,12 +44,15 @@ export const wordRoutes = new Hono<Env>()
         // The last word of the page before, and when that is due.
         after: z.coerce.number().pipe(Id).optional(),
         due: z.iso.datetime().optional(),
+        q: Looking,
       }),
     ),
     async (c) => {
-      const { only, after, due } = c.req.valid("query");
+      const { id } = c.var.viewer;
+      rateLimit(`met:${id}`, 60, 60_000);
+      const { only, after, due, q } = c.req.valid("query");
       const last = after !== undefined && due !== undefined ? { id: after, dueAt: due } : undefined;
-      return c.json(await words.metWords(c.var.viewer.id, only, last));
+      return c.json(await words.metWords(id, only, last, q));
     },
   )
   .get("/met/:id", signedIn, idParam, async (c) =>

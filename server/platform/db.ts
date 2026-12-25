@@ -23,3 +23,6 @@ export const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
 
 // The database, or a transaction on it.
 export type Executor = Kysely<DB>;
+
+// For ILIKE: whatever has this somewhere in it.
+export const containing = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;

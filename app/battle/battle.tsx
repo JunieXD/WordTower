@@ -4,15 +4,17 @@ import { HEROES } from "../../shared/cast.ts";
 import type { AnswerResult, RunView } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
 import { api, ApiError, ask, messageOf } from "../api.ts";
-import { InQuestion, LookingUp } from "../components/hold.ts";
+import { InQuestion, LookBack, LookingUp } from "../components/hold.ts";
 import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button } from "../components/ui.tsx";
 import { soundIsOn, turnSound } from "../sound.ts";
 import { MONSTER_SHEETS } from "../world/actor.ts";
+import { Before } from "./before.tsx";
 import { Clock } from "./clock.ts";
 import { Ending, Stopped, useSummary } from "./ending.tsx";
 import { useKeys, useSettled } from "./keys.ts";
+import { Leave } from "./leave.tsx";
 import { Pace } from "./pace.tsx";
 import { QuestionView } from "./questions.tsx";
 import { Rate } from "./rate.tsx";
@@ -44,7 +46,11 @@ function Fight({ entered }: { entered: RunView }) {
   // Since the question came.
   const [clock] = useState(() => new Clock());
   const [about, setAbout] = useState<"hero" | "enemy" | null>(null);
+  // On the way out, or back at a question before this one.
+  const [aside, setAside] = useState<"leave" | "before" | null>(null);
   const [moving, setMoving] = useState(false);
+  // They have ended it: what is still on its way from before that has nothing to say any more.
+  const finished = useRef(false);
   const { revalidate } = useRevalidator();
 
   useEffect(() => {
@@ -58,6 +64,7 @@ function Fight({ entered }: { entered: RunView }) {
   const resting = run.fight.offer !== null && !run.stop;
   useEffect(() => clock.hold("rest", resting), [clock, resting]);
   useEffect(() => clock.hold("about", about !== null), [clock, about]);
+  useEffect(() => clock.hold("aside", aside !== null), [clock, aside]);
 
   useKeys(next);
   const settled = useSettled(result, next);
@@ -69,6 +76,11 @@ function Fight({ entered }: { entered: RunView }) {
 
   // What a skill or a rest has come to. The question stays as it is, with its options where they are.
   async function change(after: RunView, name?: string) {
+    if (finished.current) return;
+    if (after.ended) {
+      finish(after);
+      return;
+    }
     if (after.questionNo !== run.questionNo) {
       await movedOn();
       return;
@@ -93,6 +105,7 @@ function Fight({ entered }: { entered: RunView }) {
           },
         }),
       );
+      if (finished.current) return;
       if (reply.run.questionNo !== run.questionNo + 1) {
         await movedOn();
         return;
@@ -102,6 +115,7 @@ function Fight({ entered }: { entered: RunView }) {
       // The next one, on its way before it is needed.
       new Image().src = MONSTER_SHEETS[reply.run.fight.enemy].src;
     } catch (error) {
+      if (finished.current) return;
       clock.hold("answered", false);
       toast(messageOf(error), "bad");
       if (error instanceof ApiError && MOVED_ON.includes(error.code)) await revalidate();
@@ -137,13 +151,24 @@ function Fight({ entered }: { entered: RunView }) {
       );
       await change(after, HEROES[after.fight.hero].skill.name);
     } catch (error) {
-      toast(messageOf(error), "bad");
+      if (!finished.current) toast(messageOf(error), "bad");
     } finally {
       setMoving(false);
     }
   }
 
-  const summary = useSummary(result?.run.ended === true ? run.id : null);
+  // They have ended it, here or on another device: it shows what the run came to as soon as that is
+  // known.
+  function finish(last: RunView) {
+    finished.current = true;
+    setAside(null);
+    setResult(null);
+    setRun({ ...last, question: run.question });
+    setOver(true);
+  }
+
+  const isOver = run.ended || result?.run.ended === true;
+  const summary = useSummary(isOver ? run.id : null);
   const { question, stop } = run;
   function below() {
     // All at once, or what comes later would move what they are about to press.
@@ -160,7 +185,7 @@ function Fight({ entered }: { entered: RunView }) {
         <QuestionView
           key={run.questionNo}
           question={question}
-          busy={sending || moving}
+          busy={sending || moving || run.ended}
           result={result}
           hint={run.hint}
           onAnswer={(given) => void answer(given)}
@@ -186,7 +211,7 @@ function Fight({ entered }: { entered: RunView }) {
                   size="lg"
                   aria-disabled={!settled}
                   busy={over}
-                  className="flex-1 sm:max-w-60"
+                  className={`flex-1 sm:max-w-60 ${settled || result.correct ? "" : "opacity-60"}`}
                   onClick={goOn}
                 >
                   {result.run.ended ? "查看结算" : "继续"}
@@ -203,21 +228,37 @@ function Fight({ entered }: { entered: RunView }) {
     <main className="fight flex h-[calc(100*var(--vh))] flex-col">
       <div className="relative z-10 shrink-0 shadow-[0_var(--u)_var(--stone),0_calc(2*var(--u))_var(--edge)]">
         <Scene ref={scene} start={entered} about={setAbout}>
-          <Link
-            to="/home"
-            aria-label="返回主页，进度会保留"
-            className="key grid size-11 place-items-center sm:size-10"
-          >
-            <Icon name="back" />
-          </Link>
+          {isOver || stop ? (
+            <Link to="/home" aria-label="返回主页" className={cornerClass}>
+              <Icon name="back" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              aria-label="离开战斗"
+              onClick={() => setAside("leave")}
+              className={cornerClass}
+            >
+              <Icon name="back" />
+            </button>
+          )}
           <SoundKey />
         </Scene>
       </div>
-      <LookingUp value={lookingUp}>{below()}</LookingUp>
+      <LookingUp value={lookingUp}>
+        <LookBack value={run.questionNo > 1 ? () => setAside("before") : null}>{below()}</LookBack>
+        {aside === "before" && (
+          <Before runId={run.id} last={run.questionNo - 1} onClose={() => setAside(null)} />
+        )}
+      </LookingUp>
       {about && <About run={run} who={about} onClose={() => setAbout(null)} />}
+      {aside === "leave" && <Leave run={run} onEnded={finish} onClose={() => setAside(null)} />}
     </main>
   );
 }
+
+// In the lower corners of the scene.
+const cornerClass = "key grid size-11 place-items-center sm:size-10";
 
 function SoundKey() {
   const [on, setOn] = useState(soundIsOn);
@@ -230,7 +271,7 @@ function SoundKey() {
         turnSound(!on);
         setOn(!on);
       }}
-      className="key grid size-11 place-items-center sm:size-10"
+      className={cornerClass}
     >
       <Icon name={on ? "sound" : "muted"} />
     </button>

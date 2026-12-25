@@ -180,7 +180,6 @@ export interface Users {
 export interface UserWords {
   difficulty: number;
   due_at: Timestamp;
-  known_at: Timestamp | null;
   lapses: number;
   last_review_at: Timestamp;
   learning_step: number;

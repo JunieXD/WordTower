@@ -31,15 +31,21 @@ export function useKeys(next: RefObject<HTMLButtonElement | null>) {
   }, [next]);
 }
 
+// Whoever presses twice doesn't mean to skip the explanation, which comes up between the two; and what
+// went wrong is worth a look, even to someone who goes on out of habit.
+const PAUSE = { right: 350, wrong: 800 };
+
 // Once there is a `result` the option that was chosen can't be pressed any more, so the keyboard
-// goes to what comes next. That works only after a moment, which this tells: whoever presses twice
-// doesn't mean to skip the explanation, which comes up between the two.
-export function useSettled(result: object | null, next: RefObject<HTMLButtonElement | null>) {
+// goes to what comes next. That works only after a pause, which this tells.
+export function useSettled(
+  result: { correct: boolean } | null,
+  next: RefObject<HTMLButtonElement | null>,
+) {
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     if (!result) return undefined;
     next.current?.focus({ preventScroll: true });
-    const timer = setTimeout(() => setSettled(true), 350);
+    const timer = setTimeout(() => setSettled(true), PAUSE[result.correct ? "right" : "wrong"]);
     return () => {
       clearTimeout(timer);
       setSettled(false);

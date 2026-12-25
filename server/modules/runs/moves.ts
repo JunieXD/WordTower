@@ -1,3 +1,4 @@
+import { sql } from "kysely";
 import {
   bless,
   canUseSkill,
@@ -21,6 +22,23 @@ import { ownRun, strengthOf, viewOf } from "./service.ts";
 // sent again finds them changed, and does nothing more.
 
 type Next = { state: RunState; cost?: number } | null;
+
+// Ends a run because they want to. What they have won in it stays theirs.
+export async function end(viewer: Viewer, runId: number): Promise<RunView> {
+  const run = await db.transaction().execute(async (trx) => {
+    // In the same order as an answer does.
+    await strengthOf(trx, viewer.id).forUpdate().executeTakeFirstOrThrow();
+    const before = await ownRun(trx, viewer.id, runId, true);
+    if (before.ended_at) return before;
+    return trx
+      .updateTable("runs")
+      .set({ ended_at: sql<Date>`now()` })
+      .where("id", "=", runId)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  });
+  return viewOf(run, viewer);
+}
 
 async function move(
   viewer: Viewer,

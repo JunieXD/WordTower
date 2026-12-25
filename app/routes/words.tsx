@@ -3,9 +3,10 @@ import { Link } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { type Answered, api, ask, messageOf, type MetWords } from "../api.ts";
 import { Detail } from "../battle/detail.tsx";
+import { usePages } from "../components/pages.ts";
 import { when } from "../components/run.tsx";
 import { toast } from "../components/toast.tsx";
-import { Button, ButtonLink, PageTitle, Panel, Verdict } from "../components/ui.tsx";
+import { Button, ButtonLink, PageTitle, Panel, Search, Verdict } from "../components/ui.tsx";
 import { WordRow } from "../components/word.tsx";
 import { signedIn } from "../session.ts";
 import type { Route } from "./+types/words.ts";
@@ -25,10 +26,14 @@ const partOf = (url: string) => {
   return PARTS.find((part) => part.only === only) ?? PARTS[0];
 };
 
-const page = (only: Standing | undefined, last?: MetWords["words"][number]) =>
+const page = (only: Standing | undefined, q = "", last?: MetWords["words"][number]) =>
   ask(
     api.words.met.$get({
-      query: { ...(only && { only }), ...(last && { after: String(last.id), due: last.dueAt }) },
+      query: {
+        ...(only && { only }),
+        ...(q !== "" && { q }),
+        ...(last && { after: String(last.id), due: last.dueAt }),
+      },
     }),
   );
 
@@ -74,34 +79,40 @@ export default function WordsPage({ loaderData: { only, met } }: Route.Component
   );
 }
 
+// With fewer than this they are all in sight.
+const FEW = 12;
+
 function List({ only, first }: { only: Standing | undefined; first: MetWords }) {
-  const [{ words, more }, setShown] = useState(first);
-  const [busy, setBusy] = useState(false);
+  const {
+    items: words,
+    more,
+    failed,
+    busy,
+    loadMore,
+    looking,
+    look,
+  } = usePages(
+    { items: first.words, more: first.more },
+    async (q, last) => {
+      const next = await page(only, q, last);
+      return { items: next.words, more: next.more };
+    },
+    ({ id }) => id,
+  );
 
-  async function loadMore() {
-    setBusy(true);
-    try {
-      const next = await page(only, words.at(-1));
-      setShown((all) => {
-        // The last one comes again, and so may one that has moved here from the part before.
-        const there = new Set(all.words.map((word) => word.id));
-        return {
-          ...next,
-          words: [...all.words, ...next.words.filter((word) => !there.has(word.id))],
-        };
-      });
-    } catch (error) {
-      toast(messageOf(error), "bad");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (words.length === 0) {
+  if (first.words.length === 0) {
     return <p className="p-5 text-soft">{PARTS.find((part) => part.only === only)?.none}</p>;
   }
   return (
     <div className="px-5 pb-5">
+      {first.words.length > FEW && (
+        <div className="pt-4 pb-2">
+          <Search label="搜索单词或释义" value={looking} onChange={look} />
+        </div>
+      )}
+      {words.length === 0 && (
+        <p className="pt-3 text-soft">{failed ? "搜索失败，请重试。" : "没有符合条件的单词。"}</p>
+      )}
       <ul className="lined">
         {words.map((word) => (
           <WordRow
@@ -126,8 +137,8 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
         ))}
       </ul>
       {more && (
-        <Button look="plain" className="mt-3 w-full" busy={busy} onClick={() => void loadMore()}>
-          加载更多
+        <Button look="plain" className="mt-3 w-full" busy={busy} onClick={loadMore}>
+          {failed ? "重试" : "加载更多"}
         </Button>
       )}
     </div>

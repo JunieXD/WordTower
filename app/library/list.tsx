@@ -3,7 +3,7 @@ import { FEWEST_WORDS } from "../../shared/battle.ts";
 import { MOST_WORDS } from "../../shared/limits.ts";
 import type { Word } from "../api.ts";
 import { Icon } from "../components/icon.tsx";
-import { Button, inputClass, Panel } from "../components/ui.tsx";
+import { Button, Panel, Search } from "../components/ui.tsx";
 import { WordRow } from "../components/word.tsx";
 
 const SHOWN = 100;
@@ -25,14 +25,9 @@ export function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: nu
     <Panel>
       <h2 className="mb-3 text-lg">词库中的单词（{words.length}）</h2>
       {words.length > 12 && (
-        <input
-          type="search"
-          value={filter}
-          aria-label="在词库中查找"
-          placeholder="在词库中查找"
-          onChange={(event) => setFilter(event.target.value)}
-          className={`${inputClass} mb-3`}
-        />
+        <div className="mb-3">
+          <Search label="在词库中查找" value={filter} onChange={setFilter} />
+        </div>
       )}
       {words.length === 0 && (
         <p className="text-soft">

@@ -3,10 +3,21 @@ import { z } from "zod";
 import { BLESSING_IDS } from "../../../shared/cast.ts";
 import { dayBefore, dayOf } from "../../../shared/day.ts";
 import { Answer } from "../../../shared/schemas.ts";
-import { body, type Env, Id, idParam, query, signedIn, withAccount } from "../../platform/http.ts";
+import {
+  body,
+  type Env,
+  Id,
+  idParam,
+  Looking,
+  param,
+  PathId,
+  query,
+  signedIn,
+  withAccount,
+} from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
 import { giveFeedback } from "../questions/feedback.ts";
-import { dailyOverview, history, runDetail } from "./history.ts";
+import { answerIn, dailyOverview, history, mistakes, runDetail } from "./history.ts";
 import { bestiary } from "./monsters.ts";
 import * as moves from "./moves.ts";
 import * as runs from "./service.ts";
@@ -70,9 +81,27 @@ export const runRoutes = new Hono<Env>()
     query(z.object({ before: z.coerce.number().pipe(Id).optional() })),
     async (c) => c.json(await history(c.var.viewer.id, c.req.valid("query").before)),
   )
+  .get(
+    "/mistakes",
+    signedIn,
+    query(z.object({ before: z.iso.datetime().optional(), q: Looking })),
+    async (c) => {
+      const { id } = c.var.viewer;
+      rateLimit(`mistakes:${id}`, 60, 60_000);
+      const { before, q } = c.req.valid("query");
+      return c.json(await mistakes(id, before, q));
+    },
+  )
   .get("/:id", signedIn, idParam, async (c) =>
     c.json(await runDetail(c.var.viewer.id, c.req.valid("param").id)),
-  );
+  )
+  .post("/:id/end", signedIn, idParam, async (c) =>
+    c.json(await moves.end(c.var.viewer, c.req.valid("param").id)),
+  )
+  .get("/:id/answers/:no", signedIn, param(z.object({ id: PathId, no: PathId })), async (c) => {
+    const { id, no } = c.req.valid("param");
+    return c.json(await answerIn(c.var.viewer.id, id, no));
+  });
 
 export const dailyRoutes = new Hono<Env>().get(
   "/",

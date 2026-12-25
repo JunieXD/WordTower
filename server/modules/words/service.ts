@@ -1,5 +1,5 @@
 import { sql } from "kysely";
-import { db } from "../../platform/db.ts";
+import { containing, db } from "../../platform/db.ts";
 import { hasQuestion, isLearned, isNoted, noteWord } from "../libraries/service.ts";
 import { lookedUpAgain } from "../memory/service.ts";
 
@@ -131,12 +131,15 @@ export type Standing = (typeof STANDINGS)[number];
 const PAGE = 50;
 
 // The words someone has met, those to come back soonest first: from the start, or on from the one that
-// was `last` on the page before, whatever has become of the others since.
+// was `last` on the page before, whatever has become of the others since; and those of them someone is
+// `looking` for.
 export async function metWords(
   userId: number,
   only: Standing | undefined,
   last: { dueAt: string; id: number } | undefined,
+  looking?: string,
 ) {
+  const like = containing(looking ?? "");
   const met = db
     .selectFrom("user_words as uw")
     .innerJoin("words as w", "w.id", "uw.word_id")
@@ -162,6 +165,9 @@ export async function metWords(
       .$if(only !== undefined, (qb) => qb.where("standing", "=", only ?? "due"))
       .$if(last !== undefined, (qb) =>
         qb.where(sql<boolean>`(due_at, id) > (${last?.dueAt}::timestamptz, ${last?.id}::int)`),
+      )
+      .$if(looking !== undefined, (qb) =>
+        qb.where((eb) => eb.or([eb("text", "ilike", like), eb("meaning", "ilike", like)])),
       )
       .orderBy("due_at")
       .orderBy("id")
