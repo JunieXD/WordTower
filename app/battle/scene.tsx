@@ -352,6 +352,8 @@ export function Scene({
       floor={shown.floor}
       className="h-[clamp(calc(62*var(--px)),22*var(--vh),calc(124*var(--px)))] [--gap:50] [--sink:8] max-sm:[--px:var(--px-small)] sm:h-[clamp(calc(62*var(--px)),28*var(--vh),calc(124*var(--px)))] sm:[--gap:60] roomy:[--sink:0] short:h-[calc(44*var(--px))]"
     >
+      {/* Dims the banners and torches behind the names; the two stand in front of it. */}
+      <div className="absolute inset-x-0 top-0 h-13 bg-[linear-gradient(#16132bcc_80%,#16132b80_80%_90%,#16132b40_90%)] sm:h-16 short:hidden" />
       <div ref={stage} className="absolute inset-x-0 top-0 bottom-[calc(-1*var(--sink)*var(--px))]">
         <Figure sheet={heroSheet} image={heroImage} ground={20} style={at.hero} />
         <Figure
