@@ -5,7 +5,14 @@
 // model to once there are some thousands (docs/development.md):
 //   ssh <server> docker exec wordtower node scripts/memory.ts export > revlog.csv
 import { type RawBuilder, sql } from "kysely";
-import { chanceNow, gradeOf } from "../server/modules/memory/service.ts";
+import { levelFrom } from "../server/modules/memory/level.ts";
+import {
+  chanceNow,
+  gradeOf,
+  type Recall,
+  SIGHTS,
+  sightsOf,
+} from "../server/modules/memory/service.ts";
 import { db } from "../server/platform/db.ts";
 
 const KIND = sql`CASE a.given->>'type' WHEN 'context' THEN '语境猜词' WHEN 'cloze' THEN '完形填空'
@@ -13,7 +20,8 @@ const KIND = sql`CASE a.given->>'type' WHEN 'context' THEN '语境猜词' WHEN '
 // Whether they knew it; the word right in a sentence that is wrong counts, too.
 const KNEW = sql`(r.how <> 'wrong')::int`;
 const REVIEWS = sql`reviews r JOIN answers a USING (run_id, no)`;
-const percent = (share: RawBuilder<unknown>) => sql`round(100 * (${share})::numeric) || '%'`;
+const share = (part: number, whole: number) => `${Math.round((100 * part) / whole)}%`;
+const percent = (part: RawBuilder<unknown>) => sql`round(100 * (${part})::numeric) || '%'`;
 
 async function show(title: string, query: RawBuilder<Record<string, unknown>>) {
   const { rows } = await query.execute(db);
@@ -21,40 +29,90 @@ async function show(title: string, query: RawBuilder<Record<string, unknown>>) {
   if (rows.length > 0) console.table(rows);
 }
 
+// A word they look up although they have met it, and not within the hour, they had forgotten: that is a
+// review, too, as it is for the server (lookedUpAgain in server/modules/memory/service.ts).
 async function exportReviews() {
-  const reviews = db
-    .selectFrom("reviews as r")
-    .innerJoin("answers as a", (join) =>
-      join.onRef("a.run_id", "=", "r.run_id").onRef("a.no", "=", "r.no"),
-    )
-    .select(["a.user_id", "r.word_id", "r.how", "r.days", "a.answered_at", "a.ms"])
-    .orderBy("a.user_id")
-    .orderBy("r.word_id")
-    .orderBy("a.answered_at");
+  const { rows } = await sql<{
+    card: string;
+    how: Recall["how"] | null;
+    first: boolean;
+    knew: number;
+    at: Date;
+    ms: number;
+  }>`
+    SELECT a.user_id || '-' || r.word_id AS card, r.how, r.days IS NULL AS first,
+      CASE WHEN r.days IS NULL THEN coalesce(r.expected, 0) ELSE 0 END AS knew,
+      a.answered_at AS at, coalesce(a.ms, 0) AS ms
+    FROM ${REVIEWS}
+    UNION ALL
+    SELECT l.user_id || '-' || l.word_id, NULL, false, 0, l.looked_at, 0 FROM lookups l
+    ORDER BY card, at`.execute(db);
   console.log("card_id,review_time,review_rating,review_state,review_duration");
-  for (const { user_id, word_id, how, days, answered_at, ms } of await reviews.execute()) {
-    const first = days === null;
-    console.log(
-      `${user_id}-${word_id},${answered_at.getTime()},${gradeOf(how, first)},${first ? 0 : 2},${ms ?? 0}`,
-    );
+  let last = { card: "", time: 0 };
+  for (const { card, how, first, knew, at, ms } of rows) {
+    const time = at.getTime();
+    if (how === null && (card !== last.card || time - last.time < 3_600_000)) continue;
+    console.log(`${card},${time},${gradeOf(how ?? "wrong", knew)},${first ? 0 : 2},${ms}`);
+    last = { card, time };
   }
+}
+
+// Whether people get the words right that they haven't met as often as their level says: every first
+// sight is held against what the ones before it led to expect. Where they hardly know any, the right
+// answers are guesses.
+async function showLevels() {
+  const users = await db
+    .selectFrom("answers")
+    .select("user_id")
+    .distinct()
+    .orderBy("user_id")
+    .execute();
+  const bins = [0.6, 0.7, 0.8, 0.9, 1].map((below) => ({
+    below,
+    sights: 0,
+    expected: 0,
+    right: 0,
+  }));
+  for (const { user_id } of users) {
+    const sights = (await sightsOf(db, user_id, 100_000)).reverse();
+    for (const [i, { rank, how }] of sights.entries()) {
+      const expected = levelFrom(sights.slice(Math.max(0, i - SIGHTS), i)).right(rank);
+      const bin = bins.find(({ below }) => expected < below);
+      if (!bin || how === "partly") continue;
+      bin.sights++;
+      bin.expected += expected;
+      if (how !== "wrong") bin.right++;
+    }
+  }
+  console.log("\n水平判断是否准确：首次遇到的单词，“预计答对”应与“实际答对”接近");
+  console.table(
+    bins
+      .filter(({ sights }) => sights > 0)
+      .map(({ below, sights, expected, right }) => ({
+        预计: `低于 ${share(below, 1)}`,
+        次数: sights,
+        预计答对: share(expected, sights),
+        实际答对: share(right, sights),
+      })),
+  );
 }
 
 // What all the questions have come to: how many words someone is likely to know by now that they
 // didn't know, which is certain only of those they were wrong about once. Answers from before reviews
-// were kept don't count: nobody knows which words were wrong in them.
+// were kept, which have no time, don't count: of those only the first about each word are there.
 async function showProgress() {
   const { rows: people } = await sql<{ id: number; answers: number; days: number }>`
     SELECT a.user_id AS id, count(DISTINCT (run_id, no)) AS answers,
       count(DISTINCT a.answered_at::date) AS days
-    FROM ${REVIEWS} GROUP BY a.user_id HAVING count(DISTINCT (run_id, no)) >= 50
+    FROM ${REVIEWS} WHERE a.ms IS NOT NULL
+    GROUP BY a.user_id HAVING count(DISTINCT (run_id, no)) >= 50
     ORDER BY answers DESC LIMIT 15`.execute(db);
   const words = await db
     .selectFrom("user_words as uw")
     .selectAll("uw")
     .select(
       sql<boolean | null>`(SELECT bool_or(r.how = 'wrong') FROM ${REVIEWS}
-        WHERE a.user_id = uw.user_id AND r.word_id = uw.word_id)`.as("wrong"),
+        WHERE a.user_id = uw.user_id AND r.word_id = uw.word_id AND a.ms IS NOT NULL)`.as("wrong"),
     )
     .execute();
   const now = new Date();
@@ -68,7 +126,6 @@ async function showProgress() {
         学习天数: days,
         作答题数: answers,
         考过的单词: met.length,
-        标为熟知: met.filter((row) => row.known_at !== null).length,
         曾经答错: wrong.length,
         其中估计现在记得: Math.round(learned),
         每百题学会: ((100 * learned) / answers).toFixed(1),
@@ -92,7 +149,20 @@ async function report() {
         WHEN r.expected < 0.5 THEN '1. 低于 50%' WHEN r.expected < 0.7 THEN '2. 50% 到 70%'
         WHEN r.expected < 0.8 THEN '3. 70% 到 80%' WHEN r.expected < 0.9 THEN '4. 80% 到 90%'
         WHEN r.expected < 0.95 THEN '5. 90% 到 95%' ELSE '6. 95% 以上' END AS bin
-      FROM ${REVIEWS} WHERE r.expected IS NOT NULL) b GROUP BY bin ORDER BY bin`,
+      FROM ${REVIEWS} WHERE r.days IS NOT NULL) b GROUP BY bin ORDER BY bin`,
+  );
+  await showLevels();
+  await show(
+    "首次就答对的单词：判断为早已认识的，再次考查时应几乎全部答对",
+    sql`SELECT bin AS "判断早已认识的可能性", count(*) AS "单词", count(again) AS "再次考查",
+      ${percent(sql`avg(again)`)} AS "再次答对"
+    FROM (SELECT CASE WHEN r.expected < 0.5 THEN '1. 低于 50%' WHEN r.expected < 0.7 THEN '2. 50% 到 70%'
+        WHEN r.expected < 0.9 THEN '3. 70% 到 90%' ELSE '4. 90% 以上' END AS bin,
+        (SELECT (later.how <> 'wrong')::int FROM reviews later JOIN answers b USING (run_id, no)
+          WHERE b.user_id = a.user_id AND later.word_id = r.word_id AND b.answered_at > a.answered_at
+          ORDER BY b.answered_at LIMIT 1) AS again
+      FROM ${REVIEWS} WHERE r.days IS NULL AND r.how <> 'wrong' AND r.expected IS NOT NULL) b
+    GROUP BY bin ORDER BY bin`,
   );
   // Of a cloze each of the four words counts, but it is one question. The guesses are those that are right
   // where the model expects nothing: with few of them it says nothing.
@@ -105,9 +175,10 @@ async function report() {
       FROM answers a WHERE EXISTS (
         SELECT 1 FROM reviews r WHERE r.run_id = a.run_id AND r.no = a.no) GROUP BY 1) q
     JOIN (SELECT ${KIND} AS kind, count(*) AS words, ${percent(sql`avg(${KNEW})`)} AS knew,
-        ${percent(sql`avg(r.expected)`)} AS expected,
-        CASE WHEN count(r.expected) >= 1000 THEN
-          ${percent(sql`greatest(0, regr_intercept(${KNEW}, r.expected))`)} ELSE '数据不足' END AS guessed
+        ${percent(sql`avg(r.expected) FILTER (WHERE r.days IS NOT NULL)`)} AS expected,
+        CASE WHEN count(r.days) >= 1000 THEN
+          ${percent(sql`greatest(0, regr_intercept(${KNEW}, r.expected) FILTER (WHERE r.days IS NOT NULL))`)}
+          ELSE '数据不足' END AS guessed
       FROM ${REVIEWS} GROUP BY 1) w USING (kind) ORDER BY questions DESC`,
   );
   await show(

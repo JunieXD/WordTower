@@ -2,9 +2,9 @@
 // come to together:
 //   node --env-file=.env scripts/simulate.ts [rarity] [library] [stories a day] [days] [plain]
 // `rarity` is their level: the place by frequency around which they know every other word. With
-// `plain` they look nothing up and never say that they know a word well. It goes through the server's
-// own code, on the database of .env, as someone who is deleted at the end, also after Ctrl+C. A day
-// passes by moving everything they did back by one.
+// `plain` they look nothing up. It goes through the server's own code, on the database of .env, as
+// someone who is deleted at the end, also after Ctrl+C. A day passes by moving everything they did
+// back by one.
 //
 // Their memory is hidden from the server: it forgets as FSRS-7 has it, some words faster than others,
 // while the server sees only their answers, of which some are guessed and some are slips.
@@ -21,12 +21,12 @@ import { profileOf, upgrade } from "../server/modules/auth/profile.ts";
 import { selectLibraries } from "../server/modules/libraries/service.ts";
 import { rest, skill } from "../server/modules/runs/moves.ts";
 import { answer, enter } from "../server/modules/runs/service.ts";
-import { lookUp, setKnown } from "../server/modules/words/service.ts";
+import { lookUp, metWords } from "../server/modules/words/service.ts";
 import { db } from "../server/platform/db.ts";
 
 const [rarity = "4000", tag = "cet4", perDay = "40", days = "30", habits] = process.argv.slice(2);
-// How often someone who knows a word well says so, and looks up one they don't know while reading.
-const [SAYS_SO, LOOKS_UP] = habits === "plain" ? [0, 0] : [0.5, 0.08];
+// How often they look up a word they don't know while reading.
+const LOOKS_UP = habits === "plain" ? 0 : 0.08;
 const chance = (likely: number) => Math.random() < likely;
 
 const words = await db.selectFrom("words").select(["text", "rank"]).execute();
@@ -43,6 +43,7 @@ type Memory = {
   ease: number;
   last: number;
   at: number;
+  asked: number;
 };
 const memories = new Map<string, Memory>();
 let day = 1;
@@ -57,17 +58,19 @@ function memoryOf(word: string) {
   let memory = memories.get(text);
   if (!memory) {
     const before = chance(1 / (1 + ((ranks.get(text) ?? 0) / Number(rarity)) ** 2.2));
-    memory = { before, card: null, ease: spread(), last: 0, at: Date.parse("2026-01-01") };
+    const at = Date.parse("2026-01-01");
+    memory = { before, card: null, ease: spread(), last: 0, at, asked: 0 };
     memories.set(text, memory);
   }
   return memory;
 }
-const likely = ({ card, last, ease }: Memory, on: number) =>
-  card ? truth.model.forgettingCurve(card, (on - last) / ease) : 0;
+const likely = ({ before, card, last, ease }: Memory, on: number) =>
+  before ? 1 : card ? truth.model.forgettingCurve(card, (on - last) / ease) : 0;
 
 // Whether they know it now. Being asked, and told what it means, is what makes them learn it.
 function recall(word: string) {
   const memory = memoryOf(word);
+  memory.asked++;
   if (memory.before) return true;
   const knew = chance(likely(memory, day));
   if (memory.card) memory.at += ((day - memory.last) / memory.ease) * DAY;
@@ -146,14 +149,13 @@ async function respond(shown: AskedQuestion): Promise<{ given: Answer; ms: numbe
   return { given: { type, choice }, ms: knew && chance(0.4) ? 1500 : 9000, time: 1 };
 }
 
-// One of the library's words that they don't know and haven't been asked about, from the more common
-// ones, as they stand in the stories.
+// One of the library's words that they don't know, or not any more, from the more common ones, as they
+// stand in the stories.
 function unknownWord() {
   for (;;) {
     const word = learning[Math.floor(Math.random() * learning.length)] ?? "";
     const rank = ranks.get(word.toLowerCase()) ?? 0;
-    if (rank < 1.5 * Number(rarity) && !memories.has(word.toLowerCase()) && !memoryOf(word).before)
-      return word;
+    if (rank < 1.5 * Number(rarity) && !chance(likely(memoryOf(word), day))) return word;
   }
 }
 
@@ -170,6 +172,7 @@ const viewer = { id, username };
 const learning: string[] = [];
 const percent = (part: number, whole: number) => `${Math.round((100 * part) / whole)}%`;
 const table = [];
+const firm: Memory[] = [];
 try {
   const library = await db
     .selectFrom("libraries")
@@ -194,9 +197,7 @@ try {
       if (canUseSkill(run.fight)) run = await skill(viewer, run.id, run.questionNo);
       if (!run.question) throw new Error(`Nothing is asked: ${run.stop ?? "?"}`);
       const { given, ms, time: took } = await respond(run.question);
-      const { correct, solution } = await answer(viewer, run.id, run.questionNo, given, ms);
-      if (correct && solution.type !== "cloze" && memoryOf(solution.word.text).before)
-        if (chance(SAYS_SO)) await setKnown(id, solution.word.id, true);
+      const { correct } = await answer(viewer, run.id, run.questionNo, given, ms);
       if (chance(LOOKS_UP)) await lookUp(id, unknownWord(), run.question.id);
       time += took;
       asked.all++;
@@ -231,13 +232,21 @@ try {
       });
     }
   }
+  let last: { dueAt: string; id: number } | undefined;
+  do {
+    const page = await metWords(id, "firm", last);
+    firm.push(...page.words.map(({ text }) => memoryOf(text)));
+    last = page.more ? page.words.at(-1) : undefined;
+  } while (last);
 } finally {
   await db.deleteFrom("users").where("id", "=", id).execute();
   await db.destroy();
 }
 const learned = [...memories.values()].filter((memory) => !memory.before);
-const kept = (later: number) =>
-  Math.round(learned.reduce((sum, memory) => sum + likely(memory, day + later), 0));
+const before = [...memories.values()].filter((memory) => memory.before && memory.asked > 0);
+const sum = (some: Memory[], of: (memory: Memory) => number) =>
+  some.reduce((total, memory) => total + of(memory), 0);
+const kept = (later: number) => Math.round(sum(learned, (memory) => likely(memory, day + later)));
 console.log(
   `词频第 ${rarity} 位上下的词认识一半，背 ${tag}，每天花 ${perDay} 道猜词题的时间，玩了 ${day - 1} 天`,
 );
@@ -250,4 +259,10 @@ console.log(
 );
 console.log(
   `原来不认识、现在记得的词：${kept(0)} 个，一个月不复习还记得 ${kept(30)} 个；${percent(asked.known, asked.all)} 的题考的是本来就会的词`,
+);
+console.log(
+  `判为已掌握的词 ${firm.length} 个，其中真正记得的占 ${percent(
+    sum(firm, (memory) => likely(memory, day)),
+    firm.length,
+  )}；本来就会的词平均考 ${(sum(before, ({ asked: times }) => times) / before.length).toFixed(1)} 次`,
 );

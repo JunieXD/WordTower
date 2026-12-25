@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { ok, refusal, visitor } from "../../../test/client.ts";
 import { addLibrary, addWords, player, remembered, wordsOf } from "../../../test/fixtures.ts";
-import { enter, put, questionOf, send, solve } from "../../../test/play.ts";
+import { questionOf } from "../../../test/play.ts";
 import { db } from "../../platform/db.ts";
 
 test("words are found by any of their forms", async () => {
@@ -111,65 +111,76 @@ test("the words someone has met, by how they stand", async () => {
     .execute();
   const first = await met();
   // Wherever one of them has gone since, the next page goes on after the last.
-  await ok(
-    api.words.met[":id"].known.$put({
-      param: { id: String(first.words[3]?.id) },
-      json: { known: true },
-    }),
-  );
+  await db
+    .updateTable("user_words")
+    .set({ due_at: days(200) })
+    .where("user_id", "=", id)
+    .where("word_id", "=", first.words[3]?.id ?? 0)
+    .execute();
   const last = first.words.at(-1);
   const rest = await met({ after: String(last?.id), due: last?.dueAt ?? "" });
   expect([first.words.length, first.more, rest.more]).toEqual([50, true, false]);
   expect(new Set([...first.words, ...rest.words].map((word) => word.id)).size).toBe(61);
 });
 
-test("a word looked up in a question is kept, once for each, and one looked up elsewhere isn't", async () => {
-  const [word, , saw] = await addWords(["glimpse", "saw", "see"]);
+test("a word looked up in a question is kept, once in a while, and one looked up elsewhere isn't", async () => {
+  const [word, , saw, asked] = await addWords(["glimpse", "saw", "see", "gleam"]);
   await db
     .insertInto("word_forms")
     .values({ form: "saw", word_id: saw?.id ?? 0 })
     .execute();
   const { api, id } = await player();
-  const question = String(await questionOf("context", word?.id));
+  const question = String(await questionOf("context", asked?.id));
   const look = (more: { question?: string }) =>
     ok(api.words.look.$get({ query: { word: "Glimpse", ...more } }));
   await look({});
   await look({ question: "999999" });
   await look({ question });
   await look({ question });
-  // Which of the two it was nobody knows.
+  // Which of the two it was nobody knows; and the one it asks about comes with the answer.
   await ok(api.words.look.$get({ query: { word: "saw", question } }));
-  const kept = await db.selectFrom("lookups").selectAll().where("user_id", "=", id).execute();
-  expect(kept).toMatchObject([{ word_id: word?.id, question_id: Number(question) }]);
+  await ok(api.words.look.$get({ query: { word: "gleam", question } }));
+  const kept = () => db.selectFrom("lookups").selectAll().where("user_id", "=", id).execute();
+  expect(await kept()).toMatchObject([{ word_id: word?.id, question_id: Number(question) }]);
+  // When the question comes back, it is another time.
+  await db
+    .updateTable("lookups")
+    .set({ looked_at: days(-3) })
+    .where("user_id", "=", id)
+    .execute();
+  await look({ question });
+  expect((await kept()).length).toBe(2);
 });
 
-test("a word known well is put away until it is taken back, or goes wrong", async () => {
-  const { id: library, words } = await addLibrary("sure", wordsOf("sure", 12));
-  const { api, id } = await player([library]);
-  const run = await enter(api);
-  const [word, other] = words;
-  const wordId = word?.id ?? 0;
-  const set = (about: number, known: boolean) =>
-    api.words.met[":id"].known.$put({ param: { id: String(about) }, json: { known } });
+test("a word someone has met and looks up again is to be learned again, unless they were just asked", async () => {
+  const { words } = await addLibrary("again", ["ember", "flint", "grove"]);
+  const [forgotten, asked, another] = words;
+  const { api, id } = await player();
+  const question = String(await questionOf("context", another?.id));
   await db
     .insertInto("user_words")
-    .values(remembered(id, wordId, { due_at: days(-1), stability: 3 }))
+    .values([
+      remembered(id, forgotten?.id ?? 0, { due_at: days(60), stability: 60 }),
+      remembered(id, asked?.id ?? 0, { due_at: days(60), last_review_at: new Date() }),
+    ])
     .execute();
   const standing = async () => {
     const { words: met } = await ok(api.words.met.$get({ query: {} }));
-    const { due } = (await ok(api.me.$get())) ?? {};
-    return [met.find((one) => one.id === wordId)?.standing, met[0]?.known, due];
+    return Object.fromEntries(met.map((word) => [word.text, [word.standing, word.lapses]]));
   };
-  expect(await standing()).toEqual(["due", false, 1]);
-  await ok(set(wordId, true));
-  expect(await standing()).toEqual(["firm", true, 0]);
-  await ok(set(wordId, false));
-  expect(await standing()).toEqual(["due", false, 1]);
-  await ok(set(wordId, true));
-  await put(run.id, await questionOf("context", wordId));
-  const { question } = await enter(api);
-  await ok(send(api, run.id, 1, solve(question, false)));
-  expect((await standing())[1]).toBe(false);
-  // Nor one they have never been asked about.
-  expect(await refusal(set(other?.id ?? 0, true))).toBe("404 not_found");
+  expect(await standing()).toEqual({ ember: ["firm", 0], flint: ["firm", 0] });
+  const look = (word: string) => ok(api.words.look.$get({ query: { word, question } }));
+  await look("ember");
+  await look("ember");
+  await look("flint");
+  expect(await standing()).toEqual({ ember: ["going", 1], flint: ["firm", 0] });
+  const { due_at } = await db
+    .selectFrom("user_words")
+    .select("due_at")
+    .where("user_id", "=", id)
+    .where("word_id", "=", forgotten?.id ?? 0)
+    .executeTakeFirstOrThrow();
+  // Soon, but not while they still have its meaning before their eyes.
+  expect(due_at.getTime() - Date.now()).toBeGreaterThan(3.5e6);
+  expect(due_at.getTime()).toBeLessThan(days(2).getTime());
 });

@@ -6,7 +6,6 @@ import type { Answer } from "../../shared/schemas.ts";
 import { api, ApiError, ask, messageOf } from "../api.ts";
 import { InQuestion, LookingUp } from "../components/hold.ts";
 import { Icon } from "../components/icon.tsx";
-import { KnowIt } from "../components/know-it.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button } from "../components/ui.tsx";
 import { soundIsOn, turnSound } from "../sound.ts";
@@ -181,17 +180,7 @@ function Fight({ entered }: { entered: RunView }) {
           }
           sheet={
             result && (
-              <Sheet
-                result={result}
-                aside={
-                  <>
-                    {result.correct && result.solution.type !== "cloze" && (
-                      <KnowIt wordId={result.solution.word.id} />
-                    )}
-                    <Rate questionId={question.id} />
-                  </>
-                }
-              >
+              <Sheet result={result} aside={<Rate questionId={question.id} />}>
                 <Button
                   ref={next}
                   size="lg"

@@ -46,10 +46,6 @@ export const wordRoutes = new Hono<Env>()
   .get("/met/:id", signedIn, idParam, async (c) =>
     c.json(await answersAbout(c.var.viewer.id, c.req.valid("param").id)),
   )
-  .put("/met/:id/known", signedIn, idParam, body(z.object({ known: z.boolean() })), async (c) => {
-    await words.setKnown(c.var.viewer.id, c.req.valid("param").id, c.req.valid("json").known);
-    return c.json({ ok: true });
-  })
   .post(
     "/recognize",
     withAccount,

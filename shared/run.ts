@@ -23,7 +23,7 @@ export type Hint =
   | { type: "cloze"; first: string }
   | { type: "spelling"; start: string };
 
-type SolvedWord = { id: number; text: string; phonetic: string };
+type SolvedWord = { text: string; phonetic: string };
 type Solution =
   | { type: "context"; word: SolvedWord; meaning: string; why: string }
   // `words`: the four, each with what the dictionary says.
@@ -34,8 +34,8 @@ type Solution =
 export function solutionOf(
   question: Question & { words: (SolvedWord & { meaning: string })[] },
 ): Solution {
-  const { id = 0, text = "", phonetic = "", meaning: senses = "" } = question.words[0] ?? {};
-  const word = { id, text, phonetic };
+  const { text = "", phonetic = "", meaning: senses = "" } = question.words[0] ?? {};
+  const word = { text, phonetic };
   switch (question.type) {
     case "context": {
       const { meaning, why } = question.content;

@@ -2,9 +2,8 @@ import { sql } from "kysely";
 import { beforeAll, expect, test } from "vitest";
 import { ok } from "../../../test/client.ts";
 import { addLibrary, player, remembered, wordsOf } from "../../../test/fixtures.ts";
-import { enter, put, questionOf, send, solve } from "../../../test/play.ts";
+import { answered, type Api, enter, put, questionOf, send, solve } from "../../../test/play.ts";
 import { db } from "../../platform/db.ts";
-import { moveReach } from "./service.ts";
 
 let library = 0;
 let words: { id: number; text: string }[] = [];
@@ -12,42 +11,82 @@ beforeAll(async () => {
   ({ id: library, words } = await addLibrary("cet4", wordsOf("four", 80)));
 });
 
-test("the first time a word is right counts for little, unless there was no time to read", async () => {
-  const { api, id } = await player([library]);
-  let run = await enter(api);
-  const soon = async (right: boolean, ms: number) => {
-    const word = run.question?.type === "context" ? run.question.word : "";
-    ({ run } = await ok(send(api, run.id, run.questionNo, solve(run.question, right), ms)));
-    const { days } = await db
+// Answers an hour ago about so many words, right before the story can have been read.
+async function knewMany(userId: number, count: number) {
+  const [word] = words;
+  await answered(
+    userId,
+    await questionOf("context", word?.id),
+    count,
+    new Date(Date.now() - 3.6e6),
+  );
+  await sql`INSERT INTO reviews (run_id, no, word_id, how)
+    SELECT run_id, no, ${word?.id}, 'known' FROM answers WHERE user_id = ${userId}`.execute(db);
+}
+
+// Has someone answer about these words, one after another, and says after each when it comes back and
+// where new ones should come from.
+async function asker(api: Api, userId: number) {
+  const run = await enter(api);
+  let no = 0;
+  return async (word: { id: number } | undefined, right: boolean, ms = 20_000) => {
+    await put(run.id, await questionOf("context", word?.id));
+    const { question } = await enter(api);
+    await ok(send(api, run.id, ++no, solve(question, right), ms));
+    return db
       .selectFrom("user_words as uw")
-      .innerJoin("words as w", "w.id", "uw.word_id")
-      .select(sql<number>`(extract(epoch FROM uw.due_at - now()) / 86400)::float8`.as("days"))
-      .where("uw.user_id", "=", id)
-      .where("w.text", "=", word)
+      .innerJoin("users as u", "u.id", "uw.user_id")
+      .select([
+        sql<number>`(extract(epoch FROM uw.due_at - now()) / 86400)::float8`.as("days"),
+        "u.reach",
+      ])
+      .where("uw.user_id", "=", userId)
+      .where("uw.word_id", "=", word?.id ?? 0)
       .executeTakeFirstOrThrow();
-    return days;
   };
-  expect(await soon(true, 20_000)).toBeLessThan(1.5);
-  expect(await soon(true, 100)).toBeGreaterThan(3);
-  expect(await soon(false, 20_000)).toBeLessThan(0.01);
+}
+
+test("a word they must have known all along rests for weeks, one they may have guessed for days", async () => {
+  const { api, id } = await player([library]);
+  const ask = await asker(api, id);
+  // Nobody knows yet where they stand.
+  const { days } = await ask(words[1], true);
+  expect(days).toBeGreaterThan(3);
+  expect(days).toBeLessThan(7);
+  expect((await ask(words[2], false)).days).toBeLessThan(0.01);
+  await knewMany(id, 12);
+  expect((await ask(words[3], true)).days).toBeGreaterThan(30);
+  expect((await ask(words[4], false)).days).toBeLessThan(0.01);
 });
 
-test("a right answer leads to rarer new words, a wrong one back to common ones", async () => {
+test("what someone gets right makes new words rarer, and what they get wrong more common", async () => {
   const { api, id } = await player([library]);
-  const reach = async () =>
-    (await db.selectFrom("users").select("reach").where("id", "=", id).executeTakeFirstOrThrow())
-      .reach;
-  const start = await reach();
-  let run = await enter(api);
-  ({ run } = await ok(send(api, run.id, run.questionNo, solve(run.question, true))));
-  expect(await reach()).toBeGreaterThan(start);
-  await ok(send(api, run.id, run.questionNo, solve(run.question, false)));
-  const after = await reach();
-  expect(after).toBeLessThan(start);
-  // The daily challenge has its own idea of how rare a word should be.
-  const daily = await enter(api, true);
-  await ok(send(api, daily.id, daily.questionNo, solve(daily.question, true)));
-  expect(await reach()).toBe(after);
+  const ask = await asker(api, id);
+  const first = await ask(words[1], true, 100);
+  const second = await ask(words[2], true, 100);
+  expect(second.reach).toBeGreaterThan(first.reach);
+  const third = await ask(words[3], false);
+  expect(third.reach).toBeLessThan(second.reach);
+  // They have met this one before.
+  expect((await ask(words[3], true, 100)).reach).toBe(third.reach);
+});
+
+test("a word someone has looked up isn't taken for known, and says nothing of the others", async () => {
+  const { api, id } = await player([library]);
+  await knewMany(id, 12);
+  const ask = await asker(api, id);
+  const { reach } = await ask(words[1], true);
+  const looked = [words[2], words[3]].map((word) => word?.id ?? 0);
+  const question_id = await questionOf("context", looked[0]);
+  await db
+    .insertInto("lookups")
+    .values(looked.map((word_id) => ({ user_id: id, word_id, question_id })))
+    .execute();
+  expect((await ask(words[2], false)).reach).toBeCloseTo(reach);
+  const right = await ask(words[3], true);
+  expect(right.reach).toBeCloseTo(reach);
+  expect(right.days).toBeLessThan(7);
+  expect((await ask(words[4], false)).reach).toBeLessThan(reach);
 });
 
 test("each answer is kept with its time, and with how likely the word was to be known", async () => {
@@ -69,9 +108,12 @@ test("each answer is kept with its time, and with how likely the word was to be 
       .where("reviews.no", "=", no)
       .execute();
   };
-  expect(await answer(1, true, 9000)).toEqual([
-    { word_id: word?.id, how: "right", days: null, expected: null, ms: 9000, hinted: false },
-  ]);
+  const [first] = await answer(1, true, 9000);
+  expect(first).toMatchObject({ word_id: word?.id, how: "right", days: null, hinted: false });
+  expect(first?.ms).toBe(9000);
+  // Of a beginner nobody would think that they knew it.
+  expect(first?.expected).toBeGreaterThan(0);
+  expect(first?.expected).toBeLessThan(0.5);
   const later = async (days: number) => {
     await sql`UPDATE user_words SET last_review_at = last_review_at - ${days} * interval '1 day'
       WHERE user_id = ${id}`.execute(db);
@@ -87,29 +129,6 @@ test("each answer is kept with its time, and with how likely the word was to be 
   const [third] = await answer(3, true, 100);
   expect(third).toMatchObject({ how: "known" });
   expect(third?.expected).toBeLessThan(second?.expected ?? 0);
-});
-
-test("nobody knows at first where someone stands, so the first words tell more than later ones", async () => {
-  const { id } = await player([library]);
-  const move = async (met: number) => {
-    await db.deleteFrom("user_words").where("user_id", "=", id).execute();
-    await db
-      .insertInto("user_words")
-      .values(words.slice(0, met).map((word) => remembered(id, word.id)))
-      .execute();
-    await db.updateTable("users").set({ reach: 1000 }).where("id", "=", id).execute();
-    await moveReach(db, id, "right");
-    const { reach } = await db
-      .selectFrom("users")
-      .select("reach")
-      .where("id", "=", id)
-      .executeTakeFirstOrThrow();
-    return reach;
-  };
-  const [first, soon, later] = [await move(1), await move(30), await move(70)];
-  expect(first).toBeGreaterThan(soon);
-  expect(soon).toBeGreaterThan(later);
-  expect(later).toBeGreaterThan(1000);
 });
 
 test("a word that is forgotten again and again rests for a week", async () => {

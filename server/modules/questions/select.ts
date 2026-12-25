@@ -2,6 +2,7 @@ import { sql } from "kysely";
 import type { Kind } from "../../../shared/pace.ts";
 import type { Executor } from "../../platform/db.ts";
 import { isLearned } from "../libraries/service.ts";
+import { RAREST } from "../memory/level.ts";
 
 // Which question comes next.
 
@@ -62,16 +63,14 @@ function questionOf(userId: number, kind: Exclude<Kind, "cloze">, wordId: number
 
 type Found = { word_id: number; stability: number | null };
 
-// A new word is the one of so many, taken at random, that is nearest to someone's reach.
+// A new word is the one of so many, taken at random, that is nearest to someone's reach
+// (memory/level.ts).
 const LOOK_AT = 12;
-// What a word counts as that is too rare to have a place by frequency.
-const RAREST = 40_000;
 
-// The word to ask about: a new one or one that is due, and when there are neither the one due soonest;
-// those someone knows well only when there is nothing else. A new one is first of all one they have
-// looked up, if they learn from a library with it: there is no doubt that they don't know it. It
-// waits an hour, or they would still have its meaning before their eyes. Never one from the last few
-// questions.
+// The word to ask about: a new one or one that is due, and when there are neither the one due soonest.
+// A new one is first of all one they have looked up, if they learn from a library with it: there is
+// no doubt that they don't know it. It waits an hour, or they would still have its meaning before
+// their eyes. Never one from the last few questions.
 async function nextWord(trx: Executor, userId: number, newFirst: boolean) {
   const { rows: recent } = await sql<{ word_id: number }>`
     SELECT qw.word_id FROM (
@@ -117,19 +116,18 @@ async function nextWord(trx: Executor, userId: number, newFirst: boolean) {
     ) word
     LIMIT 1`;
 
-  const learning = sql`uw.known_at IS NULL`;
-  const urgent = met(sql`uw.due_at <= now() AND ${learning}`, sql`${URGENCY} DESC`);
+  const urgent = met(sql`uw.due_at <= now()`, sql`${URGENCY} DESC`);
   const order = newFirst ? [lookedUp, fresh, urgent] : [urgent, lookedUp, fresh];
-  const soonest = [met(learning, sql`uw.due_at`), met(sql`true`, sql`uw.due_at`)];
-  for (const query of [...order, ...soonest]) {
+  const soonest = met(sql`true`, sql`uw.due_at`);
+  for (const query of [...order, soonest]) {
     const word = (await query.execute(trx)).rows[0];
     if (word) return word;
   }
   return null;
 }
 
-// A cloze they haven't had, of words from their libraries, none of which they know well: with as many
-// as possible that are due, then that they have met.
+// A cloze they haven't had, of words from their libraries: with as many as possible that are due, then
+// that they have met.
 const clozeFor = (userId: number) => sql<{ question_id: number }>`
   SELECT qw.question_id
   FROM question_words qw
@@ -137,7 +135,7 @@ const clozeFor = (userId: number) => sql<{ question_id: number }>`
   WHERE qw.type = 'cloze' AND NOT qw.retired AND NOT EXISTS (
     SELECT 1 FROM answers a WHERE a.user_id = ${userId} AND a.question_id = qw.question_id)
   GROUP BY qw.question_id
-  HAVING bool_and(${isLearned(userId, "qw.word_id")}) AND count(uw.known_at) = 0
+  HAVING bool_and(${isLearned(userId, "qw.word_id")})
   ORDER BY count(*) FILTER (WHERE uw.due_at <= now()) DESC, count(uw.word_id) DESC, random()
   LIMIT 1`;
 
@@ -149,9 +147,7 @@ export async function nextQuestion(trx: Executor, userId: number): Promise<Next 
       SELECT 1 FROM user_words WHERE user_id = ${userId} LIMIT ${WORDS_BEFORE_CLOZE}) m) AS met,
     (SELECT count(*) FROM (
       SELECT 1 FROM user_words uw WHERE uw.user_id = ${userId} AND uw.due_at <= now()
-        AND uw.known_at IS NULL AND ${isLearned(userId, "uw.word_id")} LIMIT 60) d) AS due`.execute(
-    trx,
-  );
+        AND ${isLearned(userId, "uw.word_id")} LIMIT 60) d) AS due`.execute(trx);
   const { met, due } = rows[0] ?? { met: 0, due: 0 };
 
   const somethingNew = Math.random() < newShare(due);

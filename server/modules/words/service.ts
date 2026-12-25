@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { db } from "../../platform/db.ts";
-import { AppError } from "../../platform/errors.ts";
 import { hasQuestion, isLearned, isNoted } from "../libraries/service.ts";
+import { lookedUpAgain } from "../memory/service.ts";
 
 const SENSE = ["w.id", "w.text", "w.phonetic", "w.meaning"] as const;
 const COLUMNS = [...SENSE, hasQuestion(sql`w.id`).as("asked")] as const;
@@ -51,8 +51,8 @@ function bare(token: string) {
 
 // What a word from a text means: as it stands there, and as a form of others ("left" is 左边的, and
 // of "leave"), the more common first. All of them: the page has to know when one is being asked
-// about. In a question, that is kept, unless it may be one of several: someone doesn't know the word
-// (questions/select.ts).
+// about. In a question, that is kept, unless it may be one of several: someone doesn't know the word,
+// so it is the next new one (questions/select.ts), or one to learn again.
 export async function lookUp(userId: number, token: string, questionId: number | undefined) {
   const text = bare(token);
   const found = await db
@@ -67,22 +67,19 @@ export async function lookUp(userId: number, token: string, questionId: number |
     .execute();
   const [only, another] = found;
   if (only && !another && questionId !== undefined) {
-    await sql`INSERT INTO lookups (user_id, word_id, question_id)
-      SELECT ${userId}, ${only.id}, id FROM questions WHERE id = ${questionId}
-      ON CONFLICT DO NOTHING`.execute(db);
+    // But for the words the question asks about, which come with the answer. And once in an hour, for
+    // they may well go back to it while they read.
+    const { rows } = await sql`INSERT INTO lookups (user_id, word_id, question_id)
+      SELECT ${userId}, ${only.id}, q.id FROM questions q
+      WHERE q.id = ${questionId} AND NOT EXISTS (
+          SELECT 1 FROM question_words qw WHERE qw.question_id = q.id AND qw.word_id = ${only.id})
+        AND NOT EXISTS (
+          SELECT 1 FROM lookups l WHERE l.user_id = ${userId} AND l.word_id = ${only.id}
+            AND l.question_id = q.id AND l.looked_at > now() - interval '1 hour')
+      RETURNING word_id`.execute(db);
+    if (rows.length > 0) await lookedUpAgain(userId, only.id);
   }
   return found;
-}
-
-// Someone knows a word well and needn't be asked about it, or has thought better of it.
-export async function setKnown(userId: number, wordId: number, known: boolean) {
-  const { numUpdatedRows } = await db
-    .updateTable("user_words")
-    .set({ known_at: known ? sql<Date>`now()` : null })
-    .where("user_id", "=", userId)
-    .where("word_id", "=", wordId)
-    .executeTakeFirst();
-  if (numUpdatedRows === 0n) throw new AppError(404, "not_found", "尚未学过这个单词");
 }
 
 // Finds each of the words typed in: itself, or what it is a form of.
@@ -115,9 +112,8 @@ export async function recognize(typed: string[]) {
   return { found: [...found.values()], missing: unique.filter((word) => !byTyped.has(word)) };
 }
 
-// How a word stands with someone who has met it: `due` for another look, `firm` when it will still
-// be there in three weeks or they say so, or on the way there.
-const FIRM_DAYS = 21;
+// How a word stands with someone who has met it: `due` for another look, `firm` when there are three
+// weeks or more from one look to the next, or on the way there.
 export const STANDINGS = ["due", "going", "firm"] as const;
 export type Standing = (typeof STANDINGS)[number];
 
@@ -137,11 +133,10 @@ export async function metWords(
       ...SENSE,
       "uw.due_at",
       "uw.lapses",
-      sql<boolean>`uw.known_at IS NOT NULL`.as("known"),
       sql<Standing>`CASE
-        WHEN uw.known_at IS NOT NULL THEN 'firm'
         WHEN uw.due_at <= now() AND ${isLearned(userId, "uw.word_id")} THEN 'due'
-        WHEN uw.stability >= ${FIRM_DAYS} THEN 'firm' ELSE 'going' END`.as("standing"),
+        WHEN uw.due_at - uw.last_review_at >= interval '21 days' THEN 'firm'
+        ELSE 'going' END`.as("standing"),
     ])
     .where("uw.user_id", "=", userId);
   const [counts, words] = await Promise.all([

@@ -124,7 +124,7 @@ export async function noteWord(userId: number, wordId: number) {
     }
     await trx
       .updateTable("user_words")
-      .set({ due_at: sql<Date>`least(due_at, now())`, known_at: null })
+      .set({ due_at: sql<Date>`least(due_at, now())` })
       .where("user_id", "=", userId)
       .where("word_id", "=", wordId)
       .execute();

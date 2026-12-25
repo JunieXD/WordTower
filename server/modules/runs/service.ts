@@ -22,7 +22,7 @@ import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
 import * as goals from "../goals/service.ts";
 import { stopFor, stopped } from "../limits/service.ts";
-import { moveReach, remember } from "../memory/service.ts";
+import { remember } from "../memory/service.ts";
 import { dailyQuestion, metQuestion, nextQuestion } from "../questions/select.ts";
 import { othersFor } from "../questions/sentence.ts";
 import {
@@ -284,7 +284,7 @@ export async function answer(
     const events = await beat(trx, userId, state.enemy, fought);
     if (after.floor > run.floor) await meet(trx, userId, after.enemy);
 
-    const reviews = await remember(trx, userId, recalls, now);
+    const reviews = await remember(trx, userId, recalls, now, question.type);
     events.push(
       ...(await goals.count(trx, userId, {
         correct: correct ? 1 : 0,
@@ -328,18 +328,16 @@ export async function answer(
     await trx
       .insertInto("reviews")
       .values(
-        reviews.map(({ wordId, how, before: known }) => ({
+        reviews.map(({ wordId, how, expected, before: known }) => ({
           run_id: run.id,
           no,
           word_id: wordId,
           how,
+          expected,
           ...known,
         })),
       )
       .execute();
-    // The daily challenge picks words of its own, and a cloze gets two wrong by mixing them up.
-    if (!daily && question.type === "context")
-      for (const { how, before: known } of reviews) if (!known) await moveReach(trx, userId, how);
 
     const climbed = after.floor > run.floor;
     const ended = after.hp === 0;

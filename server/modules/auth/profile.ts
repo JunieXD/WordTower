@@ -52,7 +52,6 @@ export async function profileOf(viewer: Viewer) {
         fn
           .countAll()
           .filterWhere("uw.due_at", "<=", sql<Date>`now()`)
-          .filterWhere("uw.known_at", "is", null)
           .filterWhere(isLearned(id, "uw.word_id"))
           .as("due"),
       ])

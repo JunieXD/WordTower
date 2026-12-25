@@ -1,12 +1,13 @@
 import { type Selectable, sql } from "kysely";
 import { DefaultScheduler, Rating } from "ts-fsrs";
 import type { UserWords } from "../../../db/types.ts";
-import type { Executor } from "../../platform/db.ts";
+import type { Question } from "../../../shared/schemas.ts";
+import { db, type Executor } from "../../platform/db.ts";
+import { levelFrom, RAREST, type Sight } from "./level.ts";
 
-// When each word should come back, by FSRS, the algorithm Anki uses. It takes an answer to come
-// from memory alone; here there is a story to work the meaning out from and three others to rule
-// out. So the first time someone gets a word right counts for little, unless they were too fast to
-// have read the story: it comes back the next day instead of in five.
+// When each word should come back, by FSRS, the algorithm Anki uses. There everyone says of every
+// answer how easy it was; here nobody is asked to, for the answers tell, together with how likely
+// they are to have known the word before they met it here (level.ts).
 const scheduler = await DefaultScheduler();
 
 type Card = ReturnType<typeof scheduler.newCard>;
@@ -18,35 +19,33 @@ export type Recall = {
   how: "wrong" | "partly" | "right" | "known";
 };
 
-export function gradeOf(how: Recall["how"], first: boolean) {
+// A word they are this likely to have known all along is looked at again after two months, to be on
+// the safe side, and the others they get right on first sight after five days.
+const SURE = 0.9;
+
+export function gradeOf(how: Recall["how"], knew: number) {
   switch (how) {
     case "wrong":
       return Rating.Again;
     case "partly":
       return Rating.Hard;
     case "right":
-      return first ? Rating.Hard : Rating.Good;
     case "known":
-      return Rating.Good;
+      return knew >= SURE ? Rating.Easy : Rating.Good;
   }
 }
 
-// A word someone was asked about, with what was known of it before: nothing when it was the first time.
 export type Review = Recall & {
-  before: {
-    days: number;
-    stability: number;
-    stability_fast: number;
-    difficulty: number;
-    // How likely they were to know it.
-    expected: number;
-  } | null;
+  // How likely they were to know it: from memory, or before they ever met it here.
+  expected: number;
+  // How it stood with the word before; null when it was the first time.
+  before: { days: number; stability: number; stability_fast: number; difficulty: number } | null;
 };
 
 const DAY = 86_400_000;
 
 // A few words that are forgotten again and again would take the time of many others. From the second
-// time on they rest for a week. The numbers are from a simulation, as those of moveReach below.
+// time on they rest for a week. The numbers are from scripts/simulate.ts.
 const FORGOTTEN_OFTEN = 2;
 const REST_DAYS = 7;
 const dueAfter = (after: Card, how: Recall["how"], now: Date) =>
@@ -70,12 +69,58 @@ export function chanceNow(
 }
 const daysSince = (then: Date, now: Date) => Math.max(0, now.getTime() - then.getTime()) / DAY;
 
+// How it went with the words someone met for the first time, the last ones first: those in stories, for a
+// cloze gets two wrong by mixing them up. The words they had looked up were asked about because they
+// don't know them, so they say nothing of the others.
+export async function sightsOf(trx: Executor, userId: number, most: number) {
+  const { rows } = await sql<Sight>`
+    SELECT w.rank, r.how
+    FROM answers a
+    JOIN questions q ON q.id = a.question_id AND q.type = 'context'
+    JOIN reviews r USING (run_id, no)
+    JOIN words w ON w.id = r.word_id
+    WHERE a.user_id = ${userId} AND r.days IS NULL AND w.rank IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM lookups l
+      WHERE l.user_id = a.user_id AND l.word_id = r.word_id AND l.looked_at < a.answered_at)
+    ORDER BY a.answered_at DESC LIMIT ${most}`.execute(trx);
+  return rows;
+}
+
+// So many of the last say where someone stands, for they may get better in the meantime.
+export const SIGHTS = 100;
+
+// How likely they are to have known each of these words before they met it just now. A story also
+// tells where new words should come from.
+async function knewBefore(trx: Executor, userId: number, fresh: Recall[], story: boolean) {
+  const { rows: words } = await sql<{ id: number; rank: number | null; lookedUp: boolean }>`
+    SELECT w.id, w.rank, EXISTS (
+      SELECT 1 FROM lookups l WHERE l.user_id = ${userId} AND l.word_id = w.id) AS "lookedUp"
+    FROM words w WHERE w.id = ANY(${fresh.map(({ wordId }) => wordId)}::int[])`.execute(trx);
+  const sights = await sightsOf(trx, userId, SIGHTS - 1);
+  const judged = fresh.map(({ wordId, how }) => {
+    const { rank = null, lookedUp = false } = words.find(({ id }) => id === wordId) ?? {};
+    return { wordId, how, rank, lookedUp };
+  });
+  if (story)
+    for (const { rank, how, lookedUp } of judged)
+      if (rank !== null && !lookedUp) sights.push({ rank, how });
+  const { reach, knew } = levelFrom(sights);
+  if (story) await trx.updateTable("users").set({ reach }).where("id", "=", userId).execute();
+  return new Map(
+    judged.map(({ wordId, how, rank, lookedUp }) => [
+      wordId,
+      lookedUp ? 0 : knew({ rank: rank ?? RAREST, how }),
+    ]),
+  );
+}
+
 // Works out when each of the words comes back, and says how it stood with them before.
 export async function remember(
   trx: Executor,
   userId: number,
   recalls: Recall[],
   now: Date,
+  type?: Question["type"],
 ): Promise<Review[]> {
   const known = await trx
     .selectFrom("user_words")
@@ -86,7 +131,14 @@ export async function remember(
       "in",
       recalls.map((recall) => recall.wordId),
     )
+    // Someone may be looking one of them up on another device.
+    .forUpdate()
     .execute();
+  const fresh = recalls.filter(({ wordId }) => !known.some((word) => word.word_id === wordId));
+  const knew =
+    fresh.length > 0
+      ? await knewBefore(trx, userId, fresh, type === "context")
+      : new Map<number, number>();
   const rows = recalls.map(({ wordId, how }) => {
     const row = known.find((word) => word.word_id === wordId);
     const before = scheduler.newCard({ now });
@@ -106,7 +158,8 @@ export async function remember(
           lastReviewAt: row.last_review_at,
         }
       : before;
-    const { card: after } = scheduler.review({ card, grade: gradeOf(how, !row), now });
+    const grade = gradeOf(how, knew.get(wordId) ?? 0);
+    const { card: after } = scheduler.review({ card, grade, now });
     return {
       user_id: userId,
       word_id: wordId,
@@ -142,51 +195,36 @@ export async function remember(
       })),
     )
     .execute();
-  // Whoever is wrong about a word they said they know doesn't, after all.
-  await trx
-    .updateTable("user_words")
-    .set({ known_at: null })
-    .where("user_id", "=", userId)
-    .where("known_at", "is not", null)
-    .where((eb) =>
-      eb.or(
-        recalls
-          .filter(({ how }) => how === "wrong")
-          .map(({ wordId }) => eb("word_id", "=", wordId)),
-      ),
-    )
-    .execute();
   return recalls.map((recall) => {
     const row = known.find((word) => word.word_id === recall.wordId);
-    if (!row) return { ...recall, before: null };
+    if (!row) return { ...recall, expected: knew.get(recall.wordId) ?? 0, before: null };
     const { stability, stability_fast, difficulty } = row;
     const days = daysSince(row.last_review_at, now);
-    const expected = chanceNow(row, now);
-    return { ...recall, before: { days, stability, stability_fast, difficulty, expected } };
+    return {
+      ...recall,
+      expected: chanceNow(row, now),
+      before: { days, stability, stability_fast, difficulty },
+    };
   });
 }
 
-// New words come from around someone's reach, the place by frequency of those they get right about
-// two times in three on first sight: what they know already would waste their time, and what is far
-// beyond them only gets them killed. Every new word moves it by so many steps of 8%, the first ones
-// by larger steps, for nobody knows yet where to look. The numbers are from scripts/simulate.ts.
-const MOVES = { known: 2, right: 1, partly: 0, wrong: -2.5 };
-const STEPS = [
-  { before: 15, times: 2.5 },
-  { before: 40, times: 1.5 },
-];
-
-export async function moveReach(trx: Executor, userId: number, how: Recall["how"]) {
-  const { met } = await trx
-    .selectFrom("user_words")
-    .select(({ fn }) => fn.countAll<number>().as("met"))
-    .where("user_id", "=", userId)
-    .executeTakeFirstOrThrow();
-  const times = STEPS.find(({ before }) => met <= before)?.times ?? 1;
-  const move = Math.exp(0.08 * times * MOVES[how]);
-  await trx
-    .updateTable("users")
-    .set({ reach: sql`least(40000, greatest(100, reach * ${move}::float8))` })
-    .where("id", "=", userId)
-    .execute();
+// Whoever looks up a word they have met doesn't know it any more, whatever was made of it so far,
+// unless they were asked about it just now and want to read on. It comes back after a while, like a
+// new one they have looked up.
+export async function lookedUpAgain(userId: number, wordId: number) {
+  await db.transaction().execute(async (trx) => {
+    const mine = trx
+      .selectFrom("user_words")
+      .where("user_id", "=", userId)
+      .where("word_id", "=", wordId)
+      .where("last_review_at", "<", sql<Date>`now() - interval '1 hour'`);
+    if (!(await mine.select("word_id").forUpdate().executeTakeFirst())) return;
+    await remember(trx, userId, [{ wordId, how: "wrong" }], new Date());
+    await trx
+      .updateTable("user_words")
+      .set({ due_at: sql<Date>`greatest(due_at, now() + interval '1 hour')` })
+      .where("user_id", "=", userId)
+      .where("word_id", "=", wordId)
+      .execute();
+  });
 }
