@@ -41,26 +41,27 @@ async function exportReviews() {
 }
 
 // What all the questions have come to: how many words someone is likely to know by now that they
-// didn't know, which is certain only of those they were wrong about once.
+// didn't know, which is certain only of those they were wrong about once. Answers from before reviews
+// were kept don't count: nobody knows which words were wrong in them.
 async function showProgress() {
   const { rows: people } = await sql<{ id: number; answers: number; days: number }>`
-    SELECT user_id AS id, count(*) AS answers, count(DISTINCT answered_at::date) AS days
-    FROM answers GROUP BY user_id HAVING count(*) >= 50 ORDER BY count(*) DESC LIMIT 15`.execute(
-    db,
-  );
+    SELECT a.user_id AS id, count(DISTINCT (run_id, no)) AS answers,
+      count(DISTINCT a.answered_at::date) AS days
+    FROM ${REVIEWS} GROUP BY a.user_id HAVING count(DISTINCT (run_id, no)) >= 50
+    ORDER BY answers DESC LIMIT 15`.execute(db);
   const words = await db
     .selectFrom("user_words as uw")
     .selectAll("uw")
     .select(
-      sql<boolean>`EXISTS (SELECT 1 FROM ${REVIEWS}
-        WHERE a.user_id = uw.user_id AND r.word_id = uw.word_id AND r.how = 'wrong')`.as("wrong"),
+      sql<boolean | null>`(SELECT bool_or(r.how = 'wrong') FROM ${REVIEWS}
+        WHERE a.user_id = uw.user_id AND r.word_id = uw.word_id)`.as("wrong"),
     )
     .execute();
   const now = new Date();
-  console.log("\n学习效率（作答满 50 题的用户，按题数排列）");
+  console.log("\n学习效率（开始记录后作答满 50 题的用户，按题数排列）");
   console.table(
     people.map(({ id, answers, days }) => {
-      const met = words.filter((row) => row.user_id === id);
+      const met = words.filter((row) => row.user_id === id && row.wrong !== null);
       const wrong = met.filter((row) => row.wrong);
       const learned = wrong.reduce((sum, row) => sum + chanceNow(row, now), 0);
       return {
