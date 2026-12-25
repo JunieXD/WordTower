@@ -36,7 +36,7 @@ export function Sheet({
               </p>
             )}
           </div>
-          {aside}
+          <div className="-mr-2 flex shrink-0">{aside}</div>
         </div>
         <Why solution={result.solution} given={given} correct={correct} />
         <Effects events={events} hero={result.run.fight.hero} />

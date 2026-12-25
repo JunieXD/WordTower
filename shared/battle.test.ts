@@ -285,6 +285,14 @@ describe("the daily challenge", () => {
   });
 });
 
+test("a blow for a new word is half of one", () => {
+  const [blow, gentle] = [false, true].map((fresh) =>
+    play({ enemyAttack: 40 }, { correct: false, fresh }).events.find(({ type }) => type === "hurt"),
+  );
+  if (blow?.type !== "hurt") throw new Error("Not hurt");
+  expect(gentle).toMatchObject({ damage: blow.damage / 2, fresh: true });
+});
+
 test("there is time to read, more for more words, and none is counted for what is new", () => {
   const story = "Two words. ".repeat(20);
   const known = timeFor("context", story, false);

@@ -4,8 +4,9 @@ import { HEROES } from "../../shared/cast.ts";
 import type { AnswerResult, RunView } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
 import { api, ApiError, ask, messageOf } from "../api.ts";
-import { LookingUp } from "../components/hold.ts";
+import { InQuestion, LookingUp } from "../components/hold.ts";
 import { Icon } from "../components/icon.tsx";
+import { KnowIt } from "../components/know-it.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button } from "../components/ui.tsx";
 import { soundIsOn, turnSound } from "../sound.ts";
@@ -156,45 +157,57 @@ function Fight({ entered }: { entered: RunView }) {
     }
     if (!question) return null;
     return (
-      <QuestionView
-        key={run.questionNo}
-        question={question}
-        busy={sending || moving}
-        result={result}
-        hint={run.hint}
-        onAnswer={(given) => void answer(given)}
-        pace={
-          <>
-            <News enemy={run.fight.enemy} />
-            <Pace run={run} clock={clock}>
-              <SkillKey
-                run={run}
-                byLetter={question.type !== "spelling"}
-                busy={moving || sending || result !== null}
-                onUse={() => void useSkill()}
-                onAbout={() => setAbout("hero")}
-              />
-            </Pace>
-          </>
-        }
-        sheet={
-          result && (
-            <Sheet result={result} aside={<Rate questionId={question.id} />}>
-              <Button
-                ref={next}
-                size="lg"
-                aria-disabled={!settled}
-                busy={over}
-                className="flex-1 sm:max-w-60"
-                onClick={goOn}
+      <InQuestion value={question.id}>
+        <QuestionView
+          key={run.questionNo}
+          question={question}
+          busy={sending || moving}
+          result={result}
+          hint={run.hint}
+          onAnswer={(given) => void answer(given)}
+          pace={
+            <>
+              <News enemy={run.fight.enemy} />
+              <Pace run={run} clock={clock}>
+                <SkillKey
+                  run={run}
+                  byLetter={question.type !== "spelling"}
+                  busy={moving || sending || result !== null}
+                  onUse={() => void useSkill()}
+                  onAbout={() => setAbout("hero")}
+                />
+              </Pace>
+            </>
+          }
+          sheet={
+            result && (
+              <Sheet
+                result={result}
+                aside={
+                  <>
+                    {result.correct && result.solution.type !== "cloze" && (
+                      <KnowIt wordId={result.solution.word.id} />
+                    )}
+                    <Rate questionId={question.id} />
+                  </>
+                }
               >
-                {result.run.ended ? "查看结算" : "继续"}
-                <Icon name="next" />
-              </Button>
-            </Sheet>
-          )
-        }
-      />
+                <Button
+                  ref={next}
+                  size="lg"
+                  aria-disabled={!settled}
+                  busy={over}
+                  className="flex-1 sm:max-w-60"
+                  onClick={goOn}
+                >
+                  {result.run.ended ? "查看结算" : "继续"}
+                  <Icon name="next" />
+                </Button>
+              </Sheet>
+            )
+          }
+        />
+      </InQuestion>
     );
   }
   return (

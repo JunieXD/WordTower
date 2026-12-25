@@ -23,21 +23,23 @@ export type Hint =
   | { type: "cloze"; first: string }
   | { type: "spelling"; start: string };
 
+type SolvedWord = { id: number; text: string; phonetic: string };
 type Solution =
-  | { type: "context"; word: string; phonetic: string; meaning: string; why: string }
+  | { type: "context"; word: SolvedWord; meaning: string; why: string }
   // `words`: the four, each with what the dictionary says.
   | { type: "cloze"; text: string; zh: string; words: { text: string; meaning: string }[] }
-  | { type: "translation"; word: string; phonetic: string; meaning: string; en: string };
+  | { type: "translation"; word: SolvedWord; meaning: string; en: string };
 
 // What there is to say about a question once it is answered.
 export function solutionOf(
-  question: Question & { words: { text: string; phonetic: string; meaning: string }[] },
+  question: Question & { words: (SolvedWord & { meaning: string })[] },
 ): Solution {
-  const { text: word = "", phonetic = "", meaning: senses = "" } = question.words[0] ?? {};
+  const { id = 0, text = "", phonetic = "", meaning: senses = "" } = question.words[0] ?? {};
+  const word = { id, text, phonetic };
   switch (question.type) {
     case "context": {
       const { meaning, why } = question.content;
-      return { type: "context", word, phonetic, meaning, why };
+      return { type: "context", word, meaning, why };
     }
     case "cloze": {
       const words = markedWords(question.content.text).map((marked) => ({
@@ -47,7 +49,7 @@ export function solutionOf(
       return { type: "cloze", ...question.content, words };
     }
     case "translation":
-      return { type: "translation", word, phonetic, meaning: senses, en: question.content.en };
+      return { type: "translation", word, meaning: senses, en: question.content.en };
   }
 }
 

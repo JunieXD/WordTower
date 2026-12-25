@@ -284,12 +284,11 @@ export async function answer(
     const events = await beat(trx, userId, state.enemy, fought);
     if (after.floor > run.floor) await meet(trx, userId, after.enemy);
 
-    const fresh = await remember(trx, userId, recalls, now);
-    const isNew = (wordId: number) => fresh.some((recall) => recall.wordId === wordId);
+    const reviews = await remember(trx, userId, recalls, now);
     events.push(
       ...(await goals.count(trx, userId, {
         correct: correct ? 1 : 0,
-        reviewed: recalls.filter(({ wordId, how }) => how !== "wrong" && !isNew(wordId)).length,
+        reviewed: reviews.filter(({ how, before: known }) => how !== "wrong" && known).length,
         combo: after.combo,
       })),
     );
@@ -322,11 +321,25 @@ export async function answer(
         given: JSON.stringify(given),
         events: JSON.stringify(events),
         answered_at: now,
+        ms: ms ?? null,
+        hinted,
       })
+      .execute();
+    await trx
+      .insertInto("reviews")
+      .values(
+        reviews.map(({ wordId, how, before: known }) => ({
+          run_id: run.id,
+          no,
+          word_id: wordId,
+          how,
+          ...known,
+        })),
+      )
       .execute();
     // The daily challenge picks words of its own, and a cloze gets two wrong by mixing them up.
     if (!daily && question.type === "context")
-      for (const { how } of fresh) await moveReach(trx, userId, how);
+      for (const { how, before: known } of reviews) if (!known) await moveReach(trx, userId, how);
 
     const climbed = after.floor > run.floor;
     const ended = after.hp === 0;

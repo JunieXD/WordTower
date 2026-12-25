@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useRevalidator } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { type Answered, api, ask, messageOf, type MetWords } from "../api.ts";
 import { Detail } from "../battle/detail.tsx";
+import { KnowIt } from "../components/know-it.tsx";
 import { when } from "../components/run.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button, ButtonLink, PageTitle, Panel, Verdict } from "../components/ui.tsx";
@@ -17,7 +18,7 @@ const PARTS: { only?: Standing; name: string; none: string }[] = [
   { name: "全部", none: "闯塔时遇到的单词会记录在这里。" },
   { only: "due", name: "待复习", none: "目前没有需要复习的单词。" },
   { only: "going", name: "学习中", none: "目前没有学习中的单词。" },
-  { only: "firm", name: "已掌握", none: "复习间隔超过三周的单词会显示在这里。" },
+  { only: "firm", name: "已掌握", none: "标为熟知和复习间隔超过三周的单词会显示在这里。" },
 ];
 
 const partOf = (url: string) => {
@@ -25,8 +26,12 @@ const partOf = (url: string) => {
   return PARTS.find((part) => part.only === only) ?? PARTS[0];
 };
 
-const page = (only: Standing | undefined, skip = 0) =>
-  ask(api.words.met.$get({ query: { ...(only && { only }), skip: String(skip) } }));
+const page = (only: Standing | undefined, last?: MetWords["words"][number]) =>
+  ask(
+    api.words.met.$get({
+      query: { ...(only && { only }), ...(last && { after: String(last.id), due: last.dueAt }) },
+    }),
+  );
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   await signedIn(request);
@@ -73,16 +78,28 @@ export default function WordsPage({ loaderData: { only, met } }: Route.Component
 function List({ only, first }: { only: Standing | undefined; first: MetWords }) {
   const [{ words, more }, setShown] = useState(first);
   const [busy, setBusy] = useState(false);
+  const { revalidate } = useRevalidator();
+
+  // The word stays where it is, in case that was a slip; how many there are of each changes.
+  function setKnown(id: number, known: boolean) {
+    setShown((all) => ({
+      ...all,
+      words: all.words.map((one) => (one.id === id ? { ...one, known } : one)),
+    }));
+    void revalidate();
+  }
 
   async function loadMore() {
     setBusy(true);
     try {
-      const next = await page(only, words.length);
-      const there = new Set(words.map((word) => word.id));
-      setShown({
-        ...next,
-        // One may have moved here from the part before since that was loaded.
-        words: [...words, ...next.words.filter((word) => !there.has(word.id))],
+      const next = await page(only, words.at(-1));
+      setShown((all) => {
+        // The last one comes again, and so may one that has moved here from the part before.
+        const there = new Set(all.words.map((word) => word.id));
+        return {
+          ...next,
+          words: [...all.words, ...next.words.filter((word) => !there.has(word.id))],
+        };
       });
     } catch (error) {
       toast(messageOf(error), "bad");
@@ -103,9 +120,10 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
             word={word}
             stands={
               <p>
-                {word.lapses > 0 && `遗忘 ${word.lapses} 次`}
+                {word.lapses > 0 && !word.known && `遗忘 ${word.lapses} 次`}
+                {word.known && <span className="text-good">熟知</span>}
                 {/* Where all of them are, there is no need to say so of each. */}
-                {only !== "due" && (
+                {only !== "due" && !word.known && (
                   <>
                     {word.lapses > 0 && "，"}
                     <span className={word.standing === "due" ? "text-gold" : ""}>
@@ -115,7 +133,18 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
                 )}
               </p>
             }
-            details={<Met wordId={word.id} />}
+            details={
+              <>
+                <div className="-ml-2 mb-2">
+                  <KnowIt
+                    wordId={word.id}
+                    before={word.known}
+                    onChange={(known) => setKnown(word.id, known)}
+                  />
+                </div>
+                <Met wordId={word.id} />
+              </>
+            }
           />
         ))}
       </ul>

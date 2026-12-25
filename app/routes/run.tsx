@@ -63,7 +63,9 @@ function Item({ item }: { item: Answered }) {
         <span className="flex-1">
           {no}. {item.given.type === "spelling" ? "单词拼写" : QUESTION_NAMES[type]}，第 {floor} 层
         </span>
-        <Rate questionId={id} before={rating ?? 0} />
+        <div className="-mr-2">
+          <Rate questionId={id} before={rating ?? 0} />
+        </div>
       </div>
       <Detail item={item} />
     </Panel>

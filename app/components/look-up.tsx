@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { api, ask, messageOf, type Sense } from "../api.ts";
 import { isGuest } from "../session.ts";
+import { InQuestion } from "./hold.ts";
 import { Icon } from "./icon.tsx";
 import { toast } from "./toast.tsx";
 import { Button } from "./ui.tsx";
@@ -16,11 +17,13 @@ const MOST = 2;
 export function LookUp({ word, secret }: { word: string; secret: string[] }) {
   const [found, setFound] = useState<Sense[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const question = use(InQuestion);
   useEffect(() => {
     let late = false;
     async function look() {
       try {
-        const senses = await ask(api.words.look.$get({ query: { word } }));
+        const query = { word, ...(question !== undefined && { question: String(question) }) };
+        const senses = await ask(api.words.look.$get({ query }));
         if (!late) setFound(senses);
       } catch (error) {
         if (!late) setFailure(messageOf(error));
@@ -30,7 +33,7 @@ export function LookUp({ word, secret }: { word: string; secret: string[] }) {
     return () => {
       late = true;
     };
-  }, [word]);
+  }, [word, question]);
 
   if (failure !== null) return <p className="text-bad">{failure}</p>;
   if (!found) return <p className="text-soft">正在查询</p>;

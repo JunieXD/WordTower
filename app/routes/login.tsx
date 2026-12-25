@@ -73,6 +73,14 @@ export default function Login({ loaderData: { next, guest, ...first } }: Route.C
               {fresh ? "注册后，试玩的进度会保留。" : "登录后，试玩的进度不会合并到已有账号。"}
             </p>
           )}
+          {fresh && (
+            <p className="mt-4 text-sm text-soft">
+              作答和查词的记录用于安排复习和改进本站，
+              <Link to="/guide" className="linked">
+                了解详情
+              </Link>
+            </p>
+          )}
           {!fresh && (
             <p className="mt-4 text-soft">
               忘记密码？

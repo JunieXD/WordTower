@@ -11,7 +11,7 @@ export const hasQuestion = (word: ReturnType<typeof sql>) => sql<boolean>`EXISTS
 // Whether a word is in one of the libraries someone learns from.
 export const isLearned = (
   userId: number,
-  word: "uw.word_id" | "qw.word_id",
+  word: "uw.word_id" | "qw.word_id" | "l.word_id",
 ) => sql<boolean>`EXISTS (
   SELECT 1 FROM library_words lw JOIN user_libraries ul USING (library_id)
   WHERE ul.user_id = ${userId} AND lw.word_id = ${sql.ref(word)})`;
@@ -124,7 +124,7 @@ export async function noteWord(userId: number, wordId: number) {
     }
     await trx
       .updateTable("user_words")
-      .set({ due_at: sql<Date>`least(due_at, now())` })
+      .set({ due_at: sql<Date>`least(due_at, now())`, known_at: null })
       .where("user_id", "=", userId)
       .where("word_id", "=", wordId)
       .execute();

@@ -1,6 +1,7 @@
 import { inOrder, markedWords, pieces, unmarked } from "../../shared/question.ts";
 import { type AnswerResult, solutionOf } from "../../shared/run.ts";
 import type { Answered } from "../api.ts";
+import { InQuestion } from "../components/hold.ts";
 import { Reading, Story, Words } from "../components/reading.tsx";
 import { Verdict } from "../components/ui.tsx";
 import { sensesOf, WordHead } from "../components/word.tsx";
@@ -25,12 +26,11 @@ export function Why({
       </ul>
     );
   }
-  const word = { text: solution.word, phonetic: solution.phonetic };
   if (solution.type === "context") {
     return (
       <>
         <p>
-          <WordHead word={word} />
+          <WordHead word={solution.word} />
           <span className="mr-4 text-lg text-good">{solution.meaning}</span>
           {!correct && given.type === "context" && (
             <span className="inline-block text-soft">
@@ -46,7 +46,7 @@ export function Why({
     <>
       {!correct && given.type === "translation" && <Story text={solution.en} secret={[]} />}
       <p>
-        <WordHead word={word} />
+        <WordHead word={solution.word} />
         <span className="text-soft">{sensesOf(solution.meaning)[0]}</span>
       </p>
     </>
@@ -56,12 +56,14 @@ export function Why({
 // What was asked, with their answer in it, and below that what there is to say about it.
 export function Detail({ item }: { item: Answered }) {
   return (
-    <div className="grid gap-3">
-      <Asked item={item} />
-      <div>
-        <Why solution={solutionOf(item)} given={item.given} correct={item.correct} />
+    <InQuestion value={item.id}>
+      <div className="grid gap-3">
+        <Asked item={item} />
+        <div>
+          <Why solution={solutionOf(item)} given={item.given} correct={item.correct} />
+        </div>
       </div>
-    </div>
+    </InQuestion>
   );
 }
 

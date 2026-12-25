@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { ok, refusal, visitor } from "../../../test/client.ts";
 import { addLibrary, addWords, player, remembered, wordsOf } from "../../../test/fixtures.ts";
+import { enter, put, questionOf, send, solve } from "../../../test/play.ts";
 import { db } from "../../platform/db.ts";
 
 test("words are found by any of their forms", async () => {
@@ -87,7 +88,7 @@ test("the words someone has met, by how they stand", async () => {
       remembered(id, unchosen?.id ?? 0, { due_at: days(-2) }),
     ])
     .execute();
-  const met = (query: { only?: "due" | "going" | "firm"; skip?: string } = {}) =>
+  const met = (query: { only?: "due" | "going" | "firm"; after?: string; due?: string } = {}) =>
     ok(api.words.met.$get({ query }));
   const all = await met();
   expect(all).toMatchObject({ counts: { due: 1, going: 2, firm: 1 }, more: false });
@@ -109,7 +110,66 @@ test("the words someone has met, by how they stand", async () => {
     .values(many.map((word, i) => remembered(id, word.id, { due_at: days(40 + i) })))
     .execute();
   const first = await met();
-  const rest = await met({ skip: String(first.words.length) });
+  // Wherever one of them has gone since, the next page goes on after the last.
+  await ok(
+    api.words.met[":id"].known.$put({
+      param: { id: String(first.words[3]?.id) },
+      json: { known: true },
+    }),
+  );
+  const last = first.words.at(-1);
+  const rest = await met({ after: String(last?.id), due: last?.dueAt ?? "" });
   expect([first.words.length, first.more, rest.more]).toEqual([50, true, false]);
   expect(new Set([...first.words, ...rest.words].map((word) => word.id)).size).toBe(61);
+});
+
+test("a word looked up in a question is kept, once for each, and one looked up elsewhere isn't", async () => {
+  const [word, , saw] = await addWords(["glimpse", "saw", "see"]);
+  await db
+    .insertInto("word_forms")
+    .values({ form: "saw", word_id: saw?.id ?? 0 })
+    .execute();
+  const { api, id } = await player();
+  const question = String(await questionOf("context", word?.id));
+  const look = (more: { question?: string }) =>
+    ok(api.words.look.$get({ query: { word: "Glimpse", ...more } }));
+  await look({});
+  await look({ question: "999999" });
+  await look({ question });
+  await look({ question });
+  // Which of the two it was nobody knows.
+  await ok(api.words.look.$get({ query: { word: "saw", question } }));
+  const kept = await db.selectFrom("lookups").selectAll().where("user_id", "=", id).execute();
+  expect(kept).toMatchObject([{ word_id: word?.id, question_id: Number(question) }]);
+});
+
+test("a word known well is put away until it is taken back, or goes wrong", async () => {
+  const { id: library, words } = await addLibrary("sure", wordsOf("sure", 12));
+  const { api, id } = await player([library]);
+  const run = await enter(api);
+  const [word, other] = words;
+  const wordId = word?.id ?? 0;
+  const set = (about: number, known: boolean) =>
+    api.words.met[":id"].known.$put({ param: { id: String(about) }, json: { known } });
+  await db
+    .insertInto("user_words")
+    .values(remembered(id, wordId, { due_at: days(-1), stability: 3 }))
+    .execute();
+  const standing = async () => {
+    const { words: met } = await ok(api.words.met.$get({ query: {} }));
+    const { due } = (await ok(api.me.$get())) ?? {};
+    return [met.find((one) => one.id === wordId)?.standing, met[0]?.known, due];
+  };
+  expect(await standing()).toEqual(["due", false, 1]);
+  await ok(set(wordId, true));
+  expect(await standing()).toEqual(["firm", true, 0]);
+  await ok(set(wordId, false));
+  expect(await standing()).toEqual(["due", false, 1]);
+  await ok(set(wordId, true));
+  await put(run.id, await questionOf("context", wordId));
+  const { question } = await enter(api);
+  await ok(send(api, run.id, 1, solve(question, false)));
+  expect((await standing())[1]).toBe(false);
+  // Nor one they have never been asked about.
+  expect(await refusal(set(other?.id ?? 0, true))).toBe("404 not_found");
 });

@@ -16,7 +16,7 @@ export function Rate({ questionId, before = 0 }: { questionId: number; before?: 
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="-mx-2 flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-sm text-soft hover:text-ink"
+        className="flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-sm text-soft hover:text-ink"
       >
         <Icon name="star" className={given > 0 ? "" : "opacity-60 grayscale"} />
         {given > 0 ? `${given} 星` : "评价"}

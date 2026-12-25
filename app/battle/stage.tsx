@@ -3,7 +3,6 @@ import type { AnswerResult, AskedQuestion, Hint } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
 import { Icon } from "../components/icon.tsx";
 import { Button, Panel } from "../components/ui.tsx";
-import { still } from "../world/actor.ts";
 
 // What all kinds of questions have in common.
 
@@ -44,16 +43,17 @@ export function Stage({
   children: ReactNode;
 }) {
   const answered = Boolean(sheet);
-  // The word it was about, or what was put in the wrong place, may be out of sight.
+  // The word it was about, or what was put in the wrong place, may be out of sight. It may also be
+  // gliding still to the last blank: that has to stop, and only the next frame says where.
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const { current } = scroller;
-    if (!answered || !current) return;
-    // It may still be gliding to the last blank, past what is in sight right now.
+    if (!answered || !current) return undefined;
     current.scrollTo({ top: current.scrollTop });
-    current
-      .querySelector("mark, .key-wrong")
-      ?.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
+    const frame = requestAnimationFrame(() =>
+      current.querySelector("mark, .key-wrong")?.scrollIntoView({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(frame);
   }, [answered]);
   return (
     <div className="flex min-h-0 flex-1 flex-col short:mx-auto short:w-full short:max-w-4xl short:flex-row">

@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import { db } from "../../platform/db.ts";
+import { AppError } from "../../platform/errors.ts";
 import { hasQuestion, isLearned, isNoted } from "../libraries/service.ts";
 
 const SENSE = ["w.id", "w.text", "w.phonetic", "w.meaning"] as const;
@@ -50,10 +51,11 @@ function bare(token: string) {
 
 // What a word from a text means: as it stands there, and as a form of others ("left" is 左边的, and
 // of "leave"), the more common first. All of them: the page has to know when one is being asked
-// about.
-export function lookUp(userId: number, token: string) {
+// about. In a question, that is kept, unless it may be one of several: someone doesn't know the word
+// (questions/select.ts).
+export async function lookUp(userId: number, token: string, questionId: number | undefined) {
   const text = bare(token);
-  return db
+  const found = await db
     .selectFrom("words as w")
     .select([...COLUMNS, isNoted(userId).as("noted")])
     .where(
@@ -63,6 +65,24 @@ export function lookUp(userId: number, token: string) {
     )
     .orderBy("w.rank", (ob) => ob.asc().nullsLast())
     .execute();
+  const [only, another] = found;
+  if (only && !another && questionId !== undefined) {
+    await sql`INSERT INTO lookups (user_id, word_id, question_id)
+      SELECT ${userId}, ${only.id}, id FROM questions WHERE id = ${questionId}
+      ON CONFLICT DO NOTHING`.execute(db);
+  }
+  return found;
+}
+
+// Someone knows a word well and needn't be asked about it, or has thought better of it.
+export async function setKnown(userId: number, wordId: number, known: boolean) {
+  const { numUpdatedRows } = await db
+    .updateTable("user_words")
+    .set({ known_at: known ? sql<Date>`now()` : null })
+    .where("user_id", "=", userId)
+    .where("word_id", "=", wordId)
+    .executeTakeFirst();
+  if (numUpdatedRows === 0n) throw new AppError(404, "not_found", "尚未学过这个单词");
 }
 
 // Finds each of the words typed in: itself, or what it is a form of.
@@ -96,15 +116,20 @@ export async function recognize(typed: string[]) {
 }
 
 // How a word stands with someone who has met it: `due` for another look, `firm` when it will still
-// be there in three weeks, or on the way there.
+// be there in three weeks or they say so, or on the way there.
 const FIRM_DAYS = 21;
 export const STANDINGS = ["due", "going", "firm"] as const;
 export type Standing = (typeof STANDINGS)[number];
 
 const PAGE = 50;
 
-// The words someone has met, those to come back soonest first.
-export async function metWords(userId: number, only: Standing | undefined, skip: number) {
+// The words someone has met, those to come back soonest first: from the start, or on from the one that
+// was `last` on the page before, whatever has become of the others since.
+export async function metWords(
+  userId: number,
+  only: Standing | undefined,
+  last: { dueAt: string; id: number } | undefined,
+) {
   const met = db
     .selectFrom("user_words as uw")
     .innerJoin("words as w", "w.id", "uw.word_id")
@@ -112,7 +137,9 @@ export async function metWords(userId: number, only: Standing | undefined, skip:
       ...SENSE,
       "uw.due_at",
       "uw.lapses",
+      sql<boolean>`uw.known_at IS NOT NULL`.as("known"),
       sql<Standing>`CASE
+        WHEN uw.known_at IS NOT NULL THEN 'firm'
         WHEN uw.due_at <= now() AND ${isLearned(userId, "uw.word_id")} THEN 'due'
         WHEN uw.stability >= ${FIRM_DAYS} THEN 'firm' ELSE 'going' END`.as("standing"),
     ])
@@ -127,9 +154,11 @@ export async function metWords(userId: number, only: Standing | undefined, skip:
       .selectFrom(met.as("m"))
       .selectAll()
       .$if(only !== undefined, (qb) => qb.where("standing", "=", only ?? "due"))
+      .$if(last !== undefined, (qb) =>
+        qb.where(sql<boolean>`(due_at, id) > (${last?.dueAt}::timestamptz, ${last?.id}::int)`),
+      )
       .orderBy("due_at")
       .orderBy("id")
-      .offset(skip)
       .limit(PAGE + 1)
       .execute(),
   ]);

@@ -161,6 +161,8 @@ export const UNTIMED = 30;
 export const COMBO = { step: 10, most: 50 };
 export const HARD = 50;
 export const REVENGE = 50;
+// Taken off a blow for a word met for the first time, which nobody can be expected to know.
+export const GENTLE = 50;
 
 export function comboBonus(state: Fight) {
   const step = COMBO.step + gift(state, "chain");
@@ -323,19 +325,26 @@ function strike(
 }
 
 // What a wrong answer brings.
-function blow(state: RunState, { purse }: Answered, events: BattleEvent[]) {
+function blow(state: RunState, { purse, fresh }: Answered, events: BattleEvent[]) {
   const guarded = state.hero === "knight" && state.skill;
   if (guarded) state.skill = false;
   const rage = state.enemy === "goblin" ? 1 + (POWERS.goblin / 100) * (state.turns - 1) : 1;
   const armour =
     (state.hero === "knight" ? 1 - TRAITS.knight / 100 : 1) *
     (guarded ? 1 - SKILLS.knight / 100 : 1) *
+    (fresh ? 1 - GENTLE / 100 : 1) *
     (1 - gift(state, "wall") / 100) *
     (state.struck ? 1 : 1 - gift(state, "shelter") / 100);
   state.struck = true;
   const damage = Math.min(state.hp, Math.max(1, Math.round(state.enemyAttack * rage * armour)));
   state.hp -= damage;
-  events.push({ type: "hurt", damage, ...(guarded && { guarded }), hp: state.hp });
+  events.push({
+    type: "hurt",
+    damage,
+    ...(guarded && { guarded }),
+    ...(fresh && { fresh }),
+    hp: state.hp,
+  });
   if (state.hp === 0) return;
 
   if (state.enemy === "bat") {

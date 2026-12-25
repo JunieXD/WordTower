@@ -82,7 +82,7 @@ test("a sentence comes in pieces, with some that don't belong, and has to be put
     expect(reply).toMatchObject({
       correct: sentence === right,
       given: { type: "translation", text: sentence },
-      solution: { type: "translation", word: text, en: `Here is a [[${text}]].` },
+      solution: { type: "translation", word: { text }, en: `Here is a [[${text}]].` },
     });
     days.push(await daysTo(id, wordId));
   }
@@ -114,7 +114,7 @@ test("a word to spell comes with its letters, each once and mixed, and takes no 
     const reply = await ok(send(api, run.id, 1, { type: "spelling", text: change(text) }));
     expect(reply).toMatchObject({
       correct: i === 0,
-      solution: { type: "translation", word: text },
+      solution: { type: "translation", word: { text } },
     });
     days.push(await daysTo(id, wordId));
     const [last] = (await ok(api.runs[":id"].$get({ param: { id: String(run.id) } }))).answers;

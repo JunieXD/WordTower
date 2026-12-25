@@ -2,7 +2,7 @@ import { sql } from "kysely";
 import { beforeAll, expect, test } from "vitest";
 import { ok } from "../../../test/client.ts";
 import { addLibrary, addQuestion, player, remembered, wordsOf } from "../../../test/fixtures.ts";
-import { enter, send, solve } from "../../../test/play.ts";
+import { enter, questionOf, send, solve } from "../../../test/play.ts";
 import { db } from "../../platform/db.ts";
 import { nextQuestion } from "./select.ts";
 
@@ -154,6 +154,17 @@ test("four words at once come instead of new ones, so hardly while many wait", a
   await db.insertInto("user_words").values(met).execute();
   // Of 150 about 17 with none due, about 3 with sixty.
   expect(await clozes()).toBeGreaterThan(4);
+  // None at all with a word in it that they know well.
+  const [sure] = four;
+  await db
+    .insertInto("user_words")
+    .values(remembered(id, sure?.id ?? 0, { known_at: new Date() }))
+    .execute();
+  expect(await clozes()).toBe(0);
+  await db
+    .deleteFrom("user_words")
+    .where("word_id", "=", sure?.id ?? 0)
+    .execute();
   await db
     .updateTable("user_words")
     .set({ due_at: new Date(Date.now() - 1000) })
@@ -177,4 +188,75 @@ test("new words come from all of someone's libraries", async () => {
     from.add(library_id);
   }
   expect(from).toEqual(new Set([library, other.id]));
+});
+
+// The word asked about next, so many times.
+async function nextWords(userId: number, times: number) {
+  const found = new Set<number>();
+  for (let i = 0; i < times; i++) {
+    const next = await nextQuestion(db, userId);
+    const { word_id } = await db
+      .selectFrom("question_words")
+      .select("word_id")
+      .where("question_id", "=", next?.id ?? 0)
+      .executeTakeFirstOrThrow();
+    found.add(word_id);
+  }
+  return [...found];
+}
+
+test("a word someone has looked up is the next new one, after a while, if they learn from its library", async () => {
+  const other = await addLibrary("aside", wordsOf("aside", 12));
+  const { id } = await player([library]);
+  const [looked, unchosen, story] = [
+    words[70]?.id ?? 0,
+    other.words[0]?.id ?? 0,
+    words[71]?.id ?? 0,
+  ];
+  const question_id = await questionOf("context", story);
+  const look = (word_id: number, hours: number) =>
+    db
+      .insertInto("lookups")
+      .values({
+        user_id: id,
+        word_id,
+        question_id,
+        looked_at: new Date(Date.now() - hours * 3_600_000),
+      })
+      .execute();
+  await look(unchosen, 5);
+  await look(looked, 0);
+  expect((await nextWords(id, 12)).length).toBeGreaterThan(1);
+  await db
+    .updateTable("lookups")
+    .set({ looked_at: new Date(Date.now() - 2 * 3_600_000) })
+    .where("word_id", "=", looked)
+    .execute();
+  expect(await nextWords(id, 12)).toEqual([looked]);
+  await db.insertInto("user_words").values(remembered(id, looked)).execute();
+  expect(await nextWords(id, 12)).not.toContain(looked);
+});
+
+test("a word someone knows well isn't asked about, unless they know all of them", async () => {
+  const { id: few, words: some } = await addLibrary("few", wordsOf("few", 12));
+  const { id } = await player([few]);
+  const due_at = new Date(Date.now() - 1000);
+  await db
+    .insertInto("user_words")
+    .values(some.map((word) => remembered(id, word.id, { due_at, stability: 1 })))
+    .execute();
+  const [left] = some;
+  await db
+    .updateTable("user_words")
+    .set({ known_at: new Date() })
+    .where("user_id", "=", id)
+    .where("word_id", "!=", left?.id ?? 0)
+    .execute();
+  expect(await nextWords(id, 12)).toEqual([left?.id]);
+  await db
+    .updateTable("user_words")
+    .set({ known_at: new Date() })
+    .where("user_id", "=", id)
+    .execute();
+  expect((await nextWords(id, 1)).length).toBe(1);
 });

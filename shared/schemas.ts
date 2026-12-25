@@ -103,11 +103,12 @@ export const BattleEvent = z.discriminatedUnion("type", [
     enemy: Monster.default("slime"),
     enemyHp: z.number(),
   }),
-  // `guarded`: less than it would have been, by the knight's skill.
+  // `guarded`: less than it would have been, by the knight's skill; `fresh`: because the word was new.
   z.object({
     type: z.literal("hurt"),
     damage: z.number(),
     guarded: z.boolean().optional(),
+    fresh: z.boolean().optional(),
     hp: z.number(),
   }),
   // Hurt by something else than a blow, which never kills.

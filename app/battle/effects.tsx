@@ -32,8 +32,13 @@ function sentence(event: BattleEvent, hero: Hero) {
       return `怪物恢复 ${event.amount} 点生命值。`;
     case "enemy_falls":
       return `击败怪物，获得 ${event.coins} 金币${event.first ? `（含首次击败奖励 ${FIRST_COINS}）` : ""}${event.back > 0 ? `，并取回被偷的 ${event.back} 金币` : ""}。`;
-    case "hurt":
-      return `受到 ${event.damage} 点伤害${event.guarded ? `（${HEROES.knight.skill.name}生效）` : ""}。`;
+    case "hurt": {
+      const reasons = [
+        ...(event.guarded ? [`${HEROES.knight.skill.name}生效`] : []),
+        ...(event.fresh ? ["生词减半"] : []),
+      ];
+      return `受到 ${event.damage} 点伤害${reasons.length > 0 ? `（${reasons.join("，")}）` : ""}。`;
+    }
     case "harm":
       return `${HARMS[event.by]}造成 ${event.damage} 点伤害。`;
     case "poisoned":

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { COMBO, FAST, HARD, REVENGE, UNTIMED } from "../../shared/battle.ts";
+import { COMBO, FAST, GENTLE, HARD, REVENGE, UNTIMED } from "../../shared/battle.ts";
 import { GOAL_IDS, GOALS } from "../../shared/goals.ts";
 import { DAILY_QUESTIONS } from "../../shared/limits.ts";
 import { SITE } from "../../shared/site.ts";
@@ -45,10 +45,14 @@ export default function Guide() {
         </Part>
         <Part title="单词复习">
           <li>
-            每个单词的复习时间根据答题情况安排：答错的单词很快再次出现，答对的单词间隔逐渐延长。
+            每个单词的复习时间根据答题情况安排：答错的单词很快再次出现，答对的单词间隔逐渐延长，多次遗忘的单词间隔一周再出现。
           </li>
           <li>初次学习的单词以故事题的形式出现，掌握后会出现拼写题和翻译题。</li>
           <li>使用提示答对的单词会提前安排复习。</li>
+          <li>首次遇到的单词答错时，受到的伤害减少 {GENTLE}%。</li>
+          <li>
+            查过释义的单词，如果属于正在学习的词库，会优先出现。已经掌握的单词可以在作答后标为“熟知”，以后不再考查。
+          </li>
         </Part>
         <Part title="每日挑战">
           <li>所有人的角色、能力、怪物和题目均相同，每人每天可以参加一次。</li>
@@ -56,6 +60,12 @@ export default function Guide() {
         </Part>
         <Part title="答题数量">
           <li>注册用户每天最多作答 {DAILY_QUESTIONS} 题。</li>
+        </Part>
+        <Part title="学习数据">
+          <li>
+            本站记录每道题的作答结果、用时和查过的单词，用于安排复习、改进题目和复习算法，不提供给第三方。
+          </li>
+          <li>注销账号时，这些记录一并删除。</li>
         </Part>
         <ButtonLink to="/combat" size="lg">
           开始闯塔

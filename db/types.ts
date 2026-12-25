@@ -29,6 +29,8 @@ export interface Answers {
   events: Json;
   floor: number;
   given: Json;
+  hinted: Generated<boolean>;
+  ms: number | null;
   no: number;
   question_id: number;
   run_id: number;
@@ -57,18 +59,18 @@ export interface LibraryWords {
   word_id: number;
 }
 
+export interface Lookups {
+  looked_at: Generated<Timestamp>;
+  question_id: number;
+  user_id: number;
+  word_id: number;
+}
+
 export interface Messages {
   created_at: Generated<Timestamp>;
   id: Generated<number>;
   text: string;
   user_id: number | null;
-}
-
-export interface ModelUsage {
-  calls: number;
-  credits: number;
-  day: string;
-  user_id: number;
 }
 
 export interface QuestionFeedback {
@@ -91,6 +93,18 @@ export interface QuestionWords {
   question_id: number;
   retired: Generated<boolean>;
   type: string;
+  word_id: number;
+}
+
+export interface Reviews {
+  days: number | null;
+  difficulty: number | null;
+  expected: number | null;
+  how: "wrong" | "partly" | "right" | "known";
+  no: number;
+  run_id: number;
+  stability: number | null;
+  stability_fast: number | null;
   word_id: number;
 }
 
@@ -166,6 +180,7 @@ export interface Users {
 export interface UserWords {
   difficulty: number;
   due_at: Timestamp;
+  known_at: Timestamp | null;
   lapses: number;
   last_review_at: Timestamp;
   learning_step: number;
@@ -198,11 +213,12 @@ export interface DB {
   daily_questions: DailyQuestions;
   libraries: Libraries;
   library_words: LibraryWords;
+  lookups: Lookups;
   messages: Messages;
-  model_usage: ModelUsage;
   question_feedback: QuestionFeedback;
   question_words: QuestionWords;
   questions: Questions;
+  reviews: Reviews;
   runs: Runs;
   sessions: Sessions;
   user_days: UserDays;

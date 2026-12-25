@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { body, type Env, idParam, query, signedIn, withAccount } from "../../platform/http.ts";
+import { body, type Env, Id, idParam, query, signedIn, withAccount } from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
 import { answersAbout } from "../runs/history.ts";
 import * as words from "./service.ts";
@@ -10,27 +10,46 @@ export const wordRoutes = new Hono<Env>()
     rateLimit(`words:${c.var.viewer.id}`, 60, 60_000);
     return c.json(await words.search(c.req.valid("query").q));
   })
-  .get("/look", signedIn, query(z.object({ word: z.string().min(1).max(40) })), async (c) => {
-    rateLimit(`look:${c.var.viewer.id}`, 60, 60_000);
-    return c.json(await words.lookUp(c.var.viewer.id, c.req.valid("query").word));
-  })
+  .get(
+    "/look",
+    signedIn,
+    query(
+      z.object({
+        word: z.string().min(1).max(40),
+        // The question it stands in.
+        question: z.coerce.number().pipe(Id).optional(),
+      }),
+    ),
+    async (c) => {
+      rateLimit(`look:${c.var.viewer.id}`, 60, 60_000);
+      const { word, question } = c.req.valid("query");
+      return c.json(await words.lookUp(c.var.viewer.id, word, question));
+    },
+  )
   .get(
     "/met",
     signedIn,
     query(
       z.object({
         only: z.enum(words.STANDINGS).optional(),
-        skip: z.coerce.number().int().min(0).max(100_000).default(0),
+        // The last word of the page before, and when that is due.
+        after: z.coerce.number().pipe(Id).optional(),
+        due: z.iso.datetime().optional(),
       }),
     ),
     async (c) => {
-      const { only, skip } = c.req.valid("query");
-      return c.json(await words.metWords(c.var.viewer.id, only, skip));
+      const { only, after, due } = c.req.valid("query");
+      const last = after !== undefined && due !== undefined ? { id: after, dueAt: due } : undefined;
+      return c.json(await words.metWords(c.var.viewer.id, only, last));
     },
   )
   .get("/met/:id", signedIn, idParam, async (c) =>
     c.json(await answersAbout(c.var.viewer.id, c.req.valid("param").id)),
   )
+  .put("/met/:id/known", signedIn, idParam, body(z.object({ known: z.boolean() })), async (c) => {
+    await words.setKnown(c.var.viewer.id, c.req.valid("param").id, c.req.valid("json").known);
+    return c.json({ ok: true });
+  })
   .post(
     "/recognize",
     withAccount,

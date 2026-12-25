@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { z } from "zod";
-import { answer, pick, register, test } from "./steps.ts";
+import { answer, pick, press, register, test } from "./steps.ts";
 
 test("a word is looked up in the story, the one asked about only afterwards", async ({ page }) => {
   await register(page);
@@ -29,7 +29,7 @@ test("a word is looked up in the story, the one asked about only afterwards", as
     /回答错误.*Here is a four\w+\..*你的选择：/,
   );
   await page.getByRole("link", { name: /已掌握$/ }).click();
-  await expect(page.getByText("复习间隔超过三周的单词会显示在这里。")).toBeVisible();
+  await expect(page.getByText(/复习间隔超过三周的单词会显示在这里。$/)).toBeVisible();
   // They learn from their notebook as from any library.
   await page.goto("/library");
   await expect(page.getByRole("button", { name: "学习中：生词本" })).toBeVisible();
@@ -51,10 +51,25 @@ test("no form of a word that is asked about gives it away", async ({ page }) => 
     };
     await route.fulfill({ response, json: { ...run, question } });
   });
-  await page.route("**/api/words/look?word=made", (route) =>
+  await page.route("**/api/words/look?word=made*", (route) =>
     route.fulfill({ json: [{ id: 1, text: "make", phonetic: "", meaning: "v. 做" }] }),
   );
   await pick(page, "cet4");
   await page.locator("[data-word]").getByText("made", { exact: true }).click();
   await expect(page.getByText("作答后才能查看这个单词的释义。")).toBeVisible();
+});
+
+test("a word known well isn't asked about any more, until that is taken back", async ({ page }) => {
+  await register(page);
+  await pick(page, "cet4");
+  await answer(page, true);
+  await press(page, "熟知");
+  await expect(page.getByText(/^已标为熟知/)).toBeVisible();
+  await page.goto("/words?only=firm");
+  const word = page.getByRole("main").getByRole("listitem");
+  await expect(word).toContainText("熟知");
+  await page.getByRole("button", { name: /的全部释义$/ }).click();
+  await word.getByRole("button", { name: "熟知", pressed: true }).click();
+  await expect(page.getByText("已恢复复习")).toBeVisible();
+  await expect(word).toContainText(/一天内复习|天后复习/);
 });

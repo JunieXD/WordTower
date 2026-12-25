@@ -42,6 +42,28 @@ await show(
   WHERE ${day("u.created_at")} > ${today}::date - 7 GROUP BY 1 ORDER BY 1`,
 );
 
+// One use ends when nothing is answered for half an hour; those that go on still don't count.
+await show(
+  "最近七天每次使用的情况",
+  sql`WITH a AS (
+      SELECT user_id, answered_at, correct, events @> '[{"type": "fall"}]' AS fell,
+        (answered_at - lag(answered_at) OVER w > interval '30 minutes') IS NOT FALSE AS starts
+      FROM answers WHERE answered_at > now() - interval '7 days'
+      WINDOW w AS (PARTITION BY user_id ORDER BY answered_at)),
+    b AS (SELECT *, sum(starts::int) OVER (PARTITION BY user_id ORDER BY answered_at) AS use FROM a),
+    c AS (SELECT count(*) AS n, extract(epoch FROM max(answered_at) - min(answered_at)) / 60 AS minutes,
+        (array_agg(correct ORDER BY answered_at DESC))[1] AS correct,
+        (array_agg(fell ORDER BY answered_at DESC))[1] AS fell
+      FROM b GROUP BY user_id, use HAVING max(answered_at) < now() - interval '30 minutes')
+    SELECT count(*) AS "次数",
+      round(percentile_cont(0.5) WITHIN GROUP (ORDER BY n)::numeric) AS "题数中位数",
+      round(percentile_cont(0.5) WITHIN GROUP (ORDER BY minutes)::numeric, 1) AS "分钟数中位数",
+      round(100.0 * avg(fell::int)) || '%' AS "本局结束后离开",
+      round(100.0 * avg((NOT correct AND NOT fell)::int)) || '%' AS "答错后中途离开",
+      round(100.0 * avg((correct AND NOT fell)::int)) || '%' AS "答对后中途离开"
+    FROM c HAVING count(*) > 0`,
+);
+
 await show(
   "今日答题最多的用户",
   sql`SELECT coalesce(u.username, '游客 ' || u.id) AS "用户", count(*) AS "今日答题",

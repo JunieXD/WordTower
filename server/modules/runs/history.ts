@@ -73,7 +73,7 @@ const answersOf = (userId: number) =>
         eb
           .selectFrom("question_words as qw")
           .innerJoin("words as w", "w.id", "qw.word_id")
-          .select(["w.text", "w.phonetic", "w.meaning"])
+          .select(["w.id", "w.text", "w.phonetic", "w.meaning"])
           .whereRef("qw.question_id", "=", "q.id")
           .orderBy("w.id"),
       ).as("words"),
