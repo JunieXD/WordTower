@@ -23,10 +23,10 @@ pnpm run deploy --seed    # 同时写入 data/ 中的词典和题库，已删除
 ## 查看用量
 
 ```bash
-docker exec wordtower node scripts/stats.ts   # 在服务器上运行：最近七天的人数、答题数、模型花费和新用户留存，以及报错的题目、评分较低的题目和用户反馈
+docker exec wordtower node scripts/stats.ts   # 在服务器上运行：最近七天的人数、答题数和新用户留存，以及报错的题目、评分较低的题目和用户反馈
 ```
 
-用量限制都在 `shared/limits.ts`：未注册用户可以作答的题数，注册用户每天可以作答的题数和批改的翻译句数。模型每天的花费上限由服务器 `.env` 中的 `MODEL_CREDITS_A_DAY` 决定，用完后当天不再出翻译题，其他题型不受影响。
+用量限制都在 `shared/limits.ts`：未注册用户可以作答的题数，注册用户每天可以作答的题数。
 
 ## 处理用户账号
 

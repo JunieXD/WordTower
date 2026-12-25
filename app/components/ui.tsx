@@ -1,12 +1,12 @@
-import type { ComponentProps, ReactNode } from "react";
-import { Link, type LinkProps } from "react-router";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
+import { Link, type LinkProps, useNavigate } from "react-router";
 import { Icon, type IconName } from "./icon.tsx";
 
 const LOOKS = { main: "key-main", plain: "", danger: "key-danger" };
 const SIZES = {
-  sm: "min-h-9 px-3 text-sm",
+  sm: "min-h-10 px-3.5 text-sm sm:min-h-9 sm:px-3",
   md: "min-h-11 px-4 text-base",
-  lg: "min-h-14 px-6 text-lg",
+  lg: "min-h-13 px-6 text-lg sm:min-h-14",
 };
 
 type Look = { look?: keyof typeof LOOKS; size?: keyof typeof SIZES };
@@ -58,7 +58,7 @@ export function BottomBar({ className = "", ...props }: ComponentProps<"div">) {
   return (
     <div
       {...props}
-      className={`walled sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-2 px-4 py-4 sm:-mx-6 sm:px-6 lg:bottom-0 lg:-mx-2 lg:px-2 ${className}`}
+      className={`walled sticky bottom-(--menu) z-10 -mx-4 mt-2 px-4 pt-3 pb-[calc(var(--rim)+0.75rem)] sm:-mx-6 sm:px-6 lg:bottom-0 lg:-mx-2 lg:px-2 lg:py-4 ${className}`}
     />
   );
 }
@@ -113,18 +113,58 @@ export function Meter({
   );
 }
 
+// `within`: something to press at the end of the field.
 export function Field({
   label,
   hint,
+  within,
   className = "",
   ...props
-}: ComponentProps<"input"> & { label: string; hint?: string }) {
+}: ComponentProps<"input"> & { label: string; hint?: string; within?: ReactNode }) {
+  const id = useId();
   return (
-    <label className="block">
-      <span className="mb-2 block text-soft">{label}</span>
-      <input {...props} className={`${inputClass} ${className}`} />
-      {hint !== undefined && <span className="mt-2 block text-sm text-soft">{hint}</span>}
-    </label>
+    <div>
+      <label htmlFor={id} className="mb-2 block text-soft">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          {...props}
+          id={id}
+          aria-describedby={hint === undefined ? undefined : `${id}hint`}
+          className={`${inputClass} ${className}`}
+        />
+        {within}
+      </div>
+      {hint !== undefined && (
+        <p id={`${id}hint`} className="mt-2 text-sm text-soft">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function PasswordField(props: Omit<ComponentProps<typeof Field>, "type" | "within">) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <Field
+      required
+      maxLength={100}
+      {...props}
+      type={visible ? "text" : "password"}
+      className="pr-16"
+      within={
+        <button
+          type="button"
+          aria-label={visible ? "隐藏密码" : "显示密码"}
+          onClick={() => setVisible(!visible)}
+          className="absolute inset-y-0 right-0 px-4 text-sm text-link"
+        >
+          {visible ? "隐藏" : "显示"}
+        </button>
+      }
+    />
   );
 }
 
@@ -164,23 +204,65 @@ export function Notice({ bad = false, children }: { bad?: boolean; children: Rea
   );
 }
 
+// `parent`: the page that leads to this one, which on a phone has the way back to it in place of the
+// menu.
 export function PageTitle({
   icon,
+  parent,
   action,
   children,
 }: {
   icon: IconName;
+  parent?: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
+  if (parent === undefined) {
+    return (
+      <div className="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-3">
+        <h1 className="iconed text-xl">
+          <Icon name={icon} />
+          {children}
+        </h1>
+        {action}
+      </div>
+    );
+  }
   return (
-    <div className="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-3">
-      <h1 className="iconed text-xl">
-        <Icon name={icon} />
-        {children}
+    <div className="mb-5 flex min-h-13 items-center justify-between gap-3 max-lg:sticky max-lg:top-0 max-lg:z-10 max-lg:-mx-4 max-lg:bg-board max-lg:px-4 max-lg:pt-[env(safe-area-inset-top)] max-lg:shadow-[0_var(--u)_var(--stone),0_calc(2*var(--u))_var(--edge)] sm:max-lg:-mx-6 sm:max-lg:px-6 lg:min-h-11">
+      <h1 className="iconed min-w-0 text-lg lg:text-xl">
+        <Back to={parent} />
+        <Icon name={icon} className="max-lg:hidden" />
+        <span className="truncate">{children}</span>
       </h1>
       {action}
     </div>
+  );
+}
+
+// Whether the page before this one is ours too: React Router counts them.
+function cameFromHere() {
+  const state: unknown = history.state;
+  return typeof state === "object" && state !== null && "idx" in state && Number(state.idx) > 0;
+}
+
+// To where they came from, or when they have come straight here, to the page that leads here.
+function Back({ to }: { to: string }) {
+  const navigate = useNavigate();
+  return (
+    <Link
+      to={to}
+      replace
+      aria-label="返回"
+      className="-my-1 -ml-3 grid size-11 place-items-center lg:hidden"
+      onClick={(event) => {
+        if (!cameFromHere()) return;
+        event.preventDefault();
+        void navigate(-1);
+      }}
+    >
+      <Icon name="back" />
+    </Link>
   );
 }
 

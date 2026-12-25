@@ -48,7 +48,7 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
           {guest ? (
             <p className="mt-4 text-soft">
               {me.left > 0 ? `试玩还可作答 ${me.left} 题，` : "试玩题数已用完，"}
-              <Link to="/profile" className="linked">
+              <Link to="/login?new" className="linked p-1">
                 注册
               </Link>
               后可以继续，现有进度会保留。
@@ -85,7 +85,7 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
         </p>
         <div className="flex flex-wrap gap-4">
           {guest ? (
-            <ButtonLink to="/profile">注册</ButtonLink>
+            <ButtonLink to="/login?new">注册</ButtonLink>
           ) : (
             !mine?.ended && (
               <ButtonLink to="/combat/daily">{mine ? "继续挑战" : "开始挑战"}</ButtonLink>

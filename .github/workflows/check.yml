@@ -32,7 +32,6 @@ jobs:
           cat > .env <<END
           DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres
           PUBLIC_URL=http://localhost:5173
-          ECNU_API_KEY=none
           END
       - run: pnpm db:migrate
       - run: pnpm check

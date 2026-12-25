@@ -17,12 +17,11 @@ import { Hall } from "../world/hall.tsx";
 
 type Shown = Pick<RunView, "floor" | "hp" | "maxHp" | "enemyHp" | "enemyMaxHp"> & {
   enemy: Monster;
-  combo: number;
   poison: number;
 };
 const shownOf = ({ floor, hp, maxHp, enemyHp, enemyMaxHp, fight }: RunView): Shown => {
-  const { enemy, combo, poison } = fight;
-  return { floor, hp, maxHp, enemyHp, enemyMaxHp, enemy, combo, poison };
+  const { enemy, poison } = fight;
+  return { floor, hp, maxHp, enemyHp, enemyMaxHp, enemy, poison };
 };
 
 // What to show next, after whatever is being shown.
@@ -227,7 +226,7 @@ export function Scene({
         switch (event.type) {
           case "strike":
             await attack("hero", () => {
-              setShown((s) => ({ ...s, enemyHp: event.enemyHp, combo: s.combo + 1 }));
+              setShown((s) => ({ ...s, enemyHp: event.enemyHp }));
               const strong = event.crit || event.skill === true;
               sound(strong ? "crit" : "hit");
               const name = event.skill ? HEROES[hero].skill.name : event.crit ? "暴击" : "";
@@ -257,7 +256,7 @@ export function Scene({
             break;
           case "hurt":
             await attack("enemy", () => {
-              setShown((s) => ({ ...s, hp: event.hp, combo: 0 }));
+              setShown((s) => ({ ...s, hp: event.hp }));
               sound(event.guarded ? "guard" : "hurt");
               pop(
                 "hero",
@@ -372,9 +371,9 @@ export function Scene({
     <Hall
       wall={wall}
       floor={shown.floor}
-      className="h-[clamp(calc(76*var(--px)),31*var(--vh),calc(124*var(--px)))] [--gap:46] short:h-[calc(52*var(--px))] squeezed:h-[calc(44*var(--px))] sm:[--gap:60]"
+      className="h-[clamp(calc(62*var(--px)),22*var(--vh),calc(124*var(--px)))] [--gap:46] [--sink:8] sm:h-[clamp(calc(62*var(--px)),28*var(--vh),calc(124*var(--px)))] sm:[--gap:60] roomy:[--sink:0] short:h-[calc(44*var(--px))]"
     >
-      <div ref={stage} className="absolute inset-0">
+      <div ref={stage} className="absolute inset-x-0 top-0 bottom-[calc(-1*var(--sink)*var(--px))]">
         <Figure sheet={heroSheet} image={heroImage} ground={20} style={at.hero} />
         <Figure
           sheet={MONSTER_SHEETS[shown.enemy]}
@@ -400,7 +399,7 @@ export function Scene({
           </span>
         ))}
       </div>
-      <div className="absolute inset-x-0 top-0 mx-auto grid max-w-4xl grid-cols-[1fr_auto_1fr] items-start gap-3 p-3 sm:gap-6 sm:p-4">
+      <div className="absolute inset-x-0 top-0 z-10 mx-auto grid max-w-4xl grid-cols-[1fr_auto_1fr] items-start gap-2.5 p-2.5 sm:gap-6 sm:p-4 short:p-2.5">
         <Health
           icon="heart"
           name={HEROES[hero].name}
@@ -409,10 +408,9 @@ export function Scene({
           className="text-hp"
           onAbout={() => about("hero")}
         >
-          {shown.combo > 1 && <span className="text-[#ffd047]">连对 {shown.combo}</span>}
           {shown.poison > 0 && <span className="text-foe">中毒</span>}
         </Health>
-        <h1 className="edged pt-0.5 text-center text-lg leading-none">
+        <h1 className="edged pt-0.5 text-center leading-none sm:text-lg">
           第 {shown.floor} 层{daily && <span className="mt-1.5 block text-sm">每日挑战</span>}
           {isGuarded(shown.floor) && <span className="mt-1.5 block text-sm text-foe">首领</span>}
         </h1>
@@ -427,7 +425,7 @@ export function Scene({
           {enemy.power && <span className="text-[#ffd047]">{enemy.power.name}</span>}
         </Health>
       </div>
-      <output className="pointer-events-none absolute inset-x-0 top-17 grid justify-items-center px-3 text-sm short:hidden squeezed:hidden">
+      <output className="pointer-events-none absolute inset-x-0 top-12 grid justify-items-center px-3 text-sm sm:top-17 short:hidden">
         {news && (
           <span className="rise max-w-md bg-edge/90 px-3 py-1.5">
             <span className="text-[#ffd047]">
@@ -437,14 +435,14 @@ export function Scene({
           </span>
         )}
       </output>
-      <div className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between p-4 squeezed:p-2">
+      <div className="absolute inset-x-0 bottom-0 z-10 flex justify-between p-2.5 sm:p-4 short:p-2">
         {children}
       </div>
     </Hall>
   );
 }
 
-// Someone's health, and whatever else there is to know about them at a glance; the name leads to the
+// Someone's health, and whatever else there is to know about them at a glance; pressed, it says the
 // rest.
 function Health({
   icon,
@@ -464,22 +462,24 @@ function Health({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-start gap-2">
-      <Icon name={icon} className="text-xl" />
+    <div className="relative flex min-w-0 items-start gap-2">
+      <Icon name={icon} className="text-lg sm:text-xl" />
       <div className="min-w-0 flex-1">
         <Meter value={value} max={max} className={className} label={`${name}的生命值`} />
-        <p className="edged mt-1.5 text-sm leading-none">
-          {value}/{max}
-        </p>
-        <button
-          type="button"
-          aria-label={`${name}的说明`}
-          onClick={onAbout}
-          className="edged relative z-10 mt-1 -ml-1 flex squeezed:hidden flex-wrap gap-x-2 gap-y-1 p-1 text-left text-sm leading-none"
-        >
-          <span className="underline decoration-(length:--e) underline-offset-4">{name}</span>
+        <div className="edged mt-1.5 flex flex-wrap gap-x-2 gap-y-1.5 text-sm leading-none sm:mt-2">
+          <button
+            type="button"
+            aria-label={`${name}的说明`}
+            onClick={onAbout}
+            className="underline decoration-(length:--e) underline-offset-4 after:absolute after:-inset-2"
+          >
+            {name}
+          </button>
+          <span>
+            {value}/{max}
+          </span>
           {children}
-        </button>
+        </div>
       </div>
     </div>
   );

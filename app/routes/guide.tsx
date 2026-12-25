@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { COMBO, FAST, HARD, REVENGE, UNTIMED } from "../../shared/battle.ts";
 import { GOAL_IDS, GOALS } from "../../shared/goals.ts";
-import { DAILY_QUESTIONS, DAILY_TRANSLATIONS } from "../../shared/limits.ts";
+import { DAILY_QUESTIONS } from "../../shared/limits.ts";
 import { SITE } from "../../shared/site.ts";
 import { ButtonLink, PageTitle, Panel } from "../components/ui.tsx";
 import type { Route } from "./+types/guide.ts";
@@ -11,7 +11,9 @@ export const meta: Route.MetaFunction = () => [{ title: `玩法说明 - ${SITE}`
 export default function Guide() {
   return (
     <>
-      <PageTitle icon="scroll">玩法说明</PageTitle>
+      <PageTitle icon="scroll" parent="/home">
+        玩法说明
+      </PageTitle>
       <div className="grid gap-6">
         <Part title="基本规则">
           <li>答对题目即可攻击怪物，将其击败后进入下一层；答错会受到怪物的攻击。</li>
@@ -20,10 +22,7 @@ export default function Guide() {
         </Part>
         <Part title="伤害加成">
           <li>速答：作答越快，伤害越高，最多提高 {FAST}%。作答较慢不会降低伤害。</li>
-          <li>
-            不计时：首次遇到的单词和翻译题不计时，伤害固定提高 {UNTIMED}
-            %，可以仔细阅读后再作答。
-          </li>
+          <li>不计时：首次遇到的单词不计时，伤害固定提高 {UNTIMED}%，可以仔细阅读后再作答。</li>
           <li>
             连对：每连续答对一题，伤害提高 {COMBO.step}%，最多提高 {COMBO.most}
             %；答错后重新计算。
@@ -56,9 +55,7 @@ export default function Guide() {
           <li>题目每天早上 6 点更新。</li>
         </Part>
         <Part title="答题数量">
-          <li>
-            注册用户每天最多作答 {DAILY_QUESTIONS} 题，其中翻译题最多批改 {DAILY_TRANSLATIONS} 句。
-          </li>
+          <li>注册用户每天最多作答 {DAILY_QUESTIONS} 题。</li>
         </Part>
         <ButtonLink to="/combat" size="lg">
           开始闯塔

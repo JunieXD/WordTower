@@ -3,7 +3,6 @@
 import { type RawBuilder, sql } from "kysely";
 import { dayOf } from "../shared/day.ts";
 import { db } from "../server/platform/db.ts";
-import { env } from "../server/platform/env.ts";
 
 const today = dayOf(new Date());
 // Days as the site has them, from six in the morning in Shanghai.
@@ -20,13 +19,11 @@ async function show(title: string, query: RawBuilder<Record<string, unknown>>) {
 }
 
 await show(
-  `最近七天（模型每天最多 ${env.MODEL_CREDITS_A_DAY} credits）`,
+  "最近七天",
   sql`SELECT d::text AS "日子",
     count(DISTINCT a.user_id) AS "答题人数",
     count(a.no) AS "答题数",
-    round(100.0 * count(a.no) FILTER (WHERE a.correct) / nullif(count(a.no), 0)) || '%' AS "正确率",
-    (SELECT coalesce(sum(calls), 0) FROM model_usage m WHERE m.day = d) AS "模型批改",
-    (SELECT coalesce(round(sum(credits)::numeric, 2), 0) FROM model_usage m WHERE m.day = d) AS "credits"
+    round(100.0 * count(a.no) FILTER (WHERE a.correct) / nullif(count(a.no), 0)) || '%' AS "正确率"
   FROM ${WEEK} AS s(at) CROSS JOIN LATERAL (SELECT s.at::date AS d) x
   LEFT JOIN answers a ON ${day("a.answered_at")} = d
   GROUP BY d ORDER BY d`,
@@ -48,8 +45,6 @@ await show(
 await show(
   "今日答题最多的用户",
   sql`SELECT coalesce(u.username, '游客 ' || u.id) AS "用户", count(*) AS "今日答题",
-    (SELECT coalesce(sum(calls), 0) FROM model_usage m
-      WHERE m.user_id = u.id AND m.day = ${today}) AS "模型批改",
     u.best_floor AS "最高层数", u.exp AS "经验"
   FROM answers a JOIN users u ON u.id = a.user_id
   WHERE ${day("a.answered_at")} = ${today}

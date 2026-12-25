@@ -8,8 +8,8 @@ import { signedIn } from "../session.ts";
 const INSTEAD: Record<string, string> = {
   nothing_selected: "/library?first=1",
   too_few_words: "/library",
-  account_needed: "/profile",
-  trial_over: "/profile",
+  account_needed: "/login?new&next=/combat/daily",
+  trial_over: "/login?new&next=/combat",
   day_full: "/home",
   day_done: "/ranking",
 };

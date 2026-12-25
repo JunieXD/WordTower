@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { formsOf } from "../server/modules/questions/words.ts";
 
 const Row = z.object({
   text: z.string(),
@@ -101,6 +100,30 @@ export type Entry = Pick<WordRow, "text" | "meaning" | "forms"> & {
 
 export function entryOf(row: WordRow): Entry {
   return { text: row.text, meaning: row.meaning, forms: row.forms, easy: isEasy(row) };
+}
+
+// Regular inflections, right or not: they are only looked up, never shown.
+function inflections(word: string) {
+  const forms = ["s", "es", "ed", "ing", "er", "est", "'s"].map((ending) => word + ending);
+  if (word.endsWith("e")) {
+    const stem = word.slice(0, -1);
+    forms.push(`${stem}ed`, `${stem}ing`, `${stem}er`, `${stem}est`);
+  }
+  if (word.endsWith("y") && !/[aeiou]/.test(word.at(-2) ?? "")) {
+    const stem = word.slice(0, -1);
+    forms.push(`${stem}ies`, `${stem}ied`, `${stem}ier`, `${stem}iest`);
+  }
+  if (/[aeiou][^aeiouwxy]$/.test(word)) {
+    const doubled = word + word.at(-1);
+    forms.push(`${doubled}ed`, `${doubled}ing`, `${doubled}er`, `${doubled}est`);
+  }
+  return forms;
+}
+
+// All a word may look like in a text; `forms` are those of its own that follow no rule.
+export function formsOf({ text, forms }: { text: string; forms: string[] }) {
+  const word = text.toLowerCase();
+  return new Set([word, ...forms.map((form) => form.toLowerCase()), ...inflections(word)]);
 }
 
 // Marks every place the word stands in the text, in any form; null when it isn't there.

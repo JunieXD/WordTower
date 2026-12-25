@@ -17,7 +17,7 @@ export async function addWords(texts: string[], asked = true) {
       texts.map((text, i) => ({
         text,
         phonetic: "",
-        meaning: `n. ${text}是`,
+        meaning: `n. ${text}`,
         rank: 2000 + i,
         easy: true,
       })),

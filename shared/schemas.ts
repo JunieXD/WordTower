@@ -26,6 +26,7 @@ export const Question = z.discriminatedUnion("type", [
 ]);
 export type Question = z.infer<typeof Question>;
 
+// An answer, as it is sent and as it is kept.
 export const Answer = z.discriminatedUnion("type", [
   z.object({ type: z.literal("context"), choice: z.string().max(50) }),
   z.object({ type: z.literal("cloze"), words: z.array(z.string().max(100)).length(4) }),
@@ -33,26 +34,6 @@ export const Answer = z.discriminatedUnion("type", [
   z.object({ type: z.literal("spelling"), text: z.string().trim().min(1).max(40) }),
 ]);
 export type Answer = z.infer<typeof Answer>;
-
-// An answer as it is kept: a translation with its marking.
-export const Given = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("context"), choice: z.string() }),
-  z.object({ type: z.literal("cloze"), words: z.array(z.string()) }),
-  z.object({
-    type: z.literal("translation"),
-    text: z.string(),
-    score: z.number(),
-    // Why it was wrong, when that was plain without the model.
-    fault: z.string().optional(),
-    // What the model has to say about it otherwise, and the sentence put right.
-    comment: z.string().optional(),
-    better: z.string().optional(),
-    // Whether the word itself was used right, for when someone else writes the same.
-    wordRight: z.boolean().optional(),
-  }),
-  z.object({ type: z.literal("spelling"), text: z.string() }),
-]);
-export type Given = z.infer<typeof Given>;
 
 const Hero = z.enum(HERO_IDS);
 const Monster = z.enum(MONSTER_IDS);

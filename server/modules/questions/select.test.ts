@@ -1,3 +1,4 @@
+import { sql } from "kysely";
 import { beforeAll, expect, test } from "vitest";
 import { ok } from "../../../test/client.ts";
 import { addLibrary, addQuestion, player, remembered, wordsOf } from "../../../test/fixtures.ts";
@@ -15,10 +16,10 @@ test("new words are asked about in stories, those that have stayed also to be sp
   const { id } = await player([library]);
   const [fresh, old] = [words[1], words[2]];
   if (!fresh || !old) throw new Error("Too few words");
-  const types = async (translate: boolean) => {
+  const types = async () => {
     const seen = new Set<string>();
     for (let i = 0; i < 60; i++) {
-      const next = await nextQuestion(db, id, translate);
+      const next = await nextQuestion(db, id);
       const { type, word_id } = await db
         .selectFrom("question_words")
         .select(["type", "word_id"])
@@ -29,7 +30,7 @@ test("new words are asked about in stories, those that have stayed also to be sp
     }
     return [...seen].sort();
   };
-  expect(await types(true)).toEqual(["context"]);
+  expect(await types()).toEqual(["context"]);
   await db
     .insertInto("user_words")
     .values([
@@ -37,8 +38,13 @@ test("new words are asked about in stories, those that have stayed also to be sp
       remembered(id, old.id, { stability: 9, due_at: new Date(Date.now() - 1000) }),
     ])
     .execute();
-  expect(await types(true)).toEqual(["context", "spelling", "translation"]);
-  expect(await types(false)).toEqual(["context", "spelling"]);
+  expect(await types()).toEqual(["context", "spelling", "translation"]);
+
+  // An adverb goes in more than one place, so there is no telling whether a sentence is right.
+  await sql`UPDATE questions SET content = ${JSON.stringify({ zh: "", en: "He [[slowly]] came." })}
+    WHERE type = 'translation' AND id IN (
+      SELECT question_id FROM question_words WHERE word_id = ${old.id})`.execute(db);
+  expect(await types()).toEqual(["context", "spelling"]);
 });
 
 test("a word is first asked about in its most common meaning", async () => {
@@ -59,7 +65,7 @@ test("a word is first asked about in its most common meaning", async () => {
       .execute();
     again.add(other);
   }
-  const next = () => db.transaction().execute((trx) => nextQuestion(trx, id, false));
+  const next = () => db.transaction().execute((trx) => nextQuestion(trx, id));
   for (let i = 0; i < 20; i++) expect(again.has((await next())?.id ?? 0)).toBe(false);
 });
 
@@ -113,7 +119,7 @@ test("new words are about as rare as someone can manage", async () => {
     await db.updateTable("users").set({ reach }).where("id", "=", id).execute();
     const ranks: number[] = [];
     for (let i = 0; i < 31; i++) {
-      const next = await nextQuestion(db, id, false);
+      const next = await nextQuestion(db, id);
       const word = await db
         .selectFrom("question_words as qw")
         .innerJoin("words as w", "w.id", "qw.word_id")
@@ -141,7 +147,7 @@ test("four words at once come instead of new ones, so hardly while many wait", a
   const { id } = await player([mixed]);
   const clozes = async () => {
     let count = 0;
-    for (let i = 0; i < 150; i++) if ((await nextQuestion(db, id, false))?.id === cloze) count++;
+    for (let i = 0; i < 150; i++) if ((await nextQuestion(db, id))?.id === cloze) count++;
     return count;
   };
   const met = some.slice(0, 60).map((word) => remembered(id, word.id));
@@ -161,7 +167,7 @@ test("new words come from all of someone's libraries", async () => {
   const { id } = await player([library, other.id]);
   const from = new Set<number>();
   for (let i = 0; i < 30; i++) {
-    const next = await nextQuestion(db, id, false);
+    const next = await nextQuestion(db, id);
     const { library_id } = await db
       .selectFrom("question_words as qw")
       .innerJoin("library_words as lw", "lw.word_id", "qw.word_id")

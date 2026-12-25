@@ -1,8 +1,11 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef } from "react";
 import type { AnswerResult, AskedQuestion, Hint } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
+import { Icon } from "../components/icon.tsx";
+import { Button, Panel } from "../components/ui.tsx";
+import { still } from "../world/actor.ts";
 
-// What the three kinds of questions have in common.
+// What all kinds of questions have in common.
 
 export type Props<T extends AskedQuestion["type"]> = {
   question: Extract<AskedQuestion, { type: T }>;
@@ -11,63 +14,82 @@ export type Props<T extends AskedQuestion["type"]> = {
   result: AnswerResult | null;
   // What the mage has given away.
   hint: Hint | null;
+  // How the time stands, and the skill.
+  pace: ReactNode;
   // What comes up from below once it is answered.
   sheet: ReactNode;
   onAnswer: (answer: Answer) => void;
 };
 
-// What there is to read, and below it, always in the same place, what there is to press: `foot`,
-// or once it is answered the `sheet`.
+// The window with the question in it.
+export const Paper = (props: { children: ReactNode }) => (
+  <Panel {...props} className="p-4! sm:p-5!" />
+);
+
+// What there is to read, which scrolls by itself, and below it, always in the same place and under
+// the thumb of whoever holds a phone, what there is to press: `keys` and what `finish`es the answer, or
+// once it is answered the `sheet`, so that the question stays where it was. Where there isn't room for
+// all, the text gives way first, down to a few lines, and then the keys, which scroll as well.
 export function Stage({
-  foot,
+  pace,
+  keys,
+  finish,
   sheet,
   children,
 }: {
-  foot?: ReactNode;
+  pace: ReactNode;
+  keys: ReactNode;
+  finish?: ReactNode;
   sheet: ReactNode;
   children: ReactNode;
 }) {
-  const scroller = useRef<HTMLDivElement>(null);
   const answered = Boolean(sheet);
-  // The sheet takes room from the rest, of which the end is what matters by then.
+  // The word it was about, or what was put in the wrong place, may be further down.
+  const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (answered) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+    if (answered)
+      scroller.current
+        ?.querySelector("mark, .key-wrong")
+        ?.scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" });
   }, [answered]);
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col short:mx-auto short:w-full short:max-w-4xl short:flex-row">
       <div
         ref={scroller}
         // Nothing in it takes the keyboard any more, which then scrolls it.
         {...(answered && { tabIndex: 0 })}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:flex-initial"
+        className="min-h-24 flex-1 overflow-y-auto overscroll-contain md:flex-initial md:shrink-999 short:flex-1"
       >
-        <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4 px-4 pt-4 sm:px-6 sm:pt-6 short:gap-2 short:pt-3">
-          {children}
-        </div>
+        <div className="mx-auto max-w-3xl px-3.5 py-3.5 sm:px-6 md:pt-6">{children}</div>
       </div>
-      {answered ? sheet : foot}
-    </>
+      {sheet ?? (
+        <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-col gap-2 px-3.5 pt-1 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 short:flex-1 short:pt-3">
+          {pace}
+          {/* With room for the edges of the keys, which would be cut off. */}
+          <div className="-m-1 min-h-0 overflow-y-auto overscroll-contain p-1">{keys}</div>
+          {finish}
+        </div>
+      )}
+    </div>
   );
 }
 
-export function Foot({ children }: { children: ReactNode }) {
+// What to do with them.
+export function Prompt({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <p className={`mb-2 text-sm text-soft sm:text-base ${className}`}>{children}</p>;
+}
+
+// Four to choose from.
+export function Options({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6">
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div onKeyDown={moveFocus} className="grid grid-cols-2 gap-2.5 sm:gap-3">
       {children}
     </div>
   );
 }
-
-// Four to choose from.
-export function Options({ prompt, children }: { prompt: ReactNode; children: ReactNode }) {
-  return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div onKeyDown={moveFocus}>
-      <p className="mb-2.5">{prompt}</p>
-      <div className="grid grid-cols-2 gap-3 short:grid-cols-4">{children}</div>
-    </div>
-  );
-}
+export const optionClass =
+  "key flex min-h-13 items-center gap-3 px-4 py-1.5 text-left text-lg leading-tight sm:min-h-15 low:min-h-11 short:min-h-11";
 
 // The arrow keys go from one option to the next, which stand in two columns.
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
@@ -79,6 +101,49 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   if (!next) return;
   event.preventDefault();
   next.focus();
+}
+
+// Below what an answer is put together from: takes the last piece back, or sends what there is.
+export function Finish({
+  busy,
+  empty,
+  ready,
+  onUndo,
+  onSend,
+  ref,
+}: {
+  busy: boolean;
+  empty: boolean;
+  ready: boolean;
+  onUndo: () => void;
+  onSend: () => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <div className="mt-1 flex shrink-0 gap-3 sm:justify-end">
+      <Button
+        look="plain"
+        size="lg"
+        aria-label="撤回"
+        data-key="Backspace"
+        disabled={busy || empty}
+        onClick={onUndo}
+      >
+        <Icon name="undo" />
+      </Button>
+      <Button
+        ref={ref}
+        size="lg"
+        data-key="Enter"
+        className="flex-1 sm:max-w-60"
+        busy={busy}
+        disabled={!ready}
+        onClick={onSend}
+      >
+        提交
+      </Button>
+    </div>
+  );
 }
 
 // Which key presses it, where there are keys.

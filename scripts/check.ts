@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { formsOf, tokens } from "../server/modules/questions/words.ts";
+import { tokens } from "../server/modules/questions/words.ts";
 import { markedWords, unmarked } from "../shared/question.ts";
 import type { Cloze, ContextGuess, Translation } from "../shared/schemas.ts";
-import { type Entry, markWord } from "./lexicon.ts";
+import { type Entry, formsOf, markWord } from "./lexicon.ts";
 import { ask } from "./model.ts";
 import type { ContextDraft } from "./write.ts";
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { changeCost, POTION, potionCost } from "../../shared/battle.ts";
 import { type Blessing, BLESSINGS } from "../../shared/cast.ts";
 import type { RunView } from "../../shared/run.ts";
@@ -26,7 +26,13 @@ const ICONS: Record<Blessing, IconName> = {
 };
 
 // Behind a guard: one of three blessings for the rest of the climb, and what coins can buy.
-export function Rest({ run, onChange }: { run: RunView; onChange: (run: RunView) => void }) {
+export function Rest({
+  run,
+  onChange,
+}: {
+  run: RunView;
+  onChange: (run: RunView) => Promise<void>;
+}) {
   const [busy, setBusy] = useState<string | null>(null);
   const { floor, purse, day, hp, maxHp } = run;
   const { offer } = run.fight;
@@ -42,7 +48,7 @@ export function Rest({ run, onChange }: { run: RunView; onChange: (run: RunView)
           json: { no: run.questionNo, what },
         }),
       );
-      onChange(after);
+      await onChange(after);
     } catch (error) {
       toast(messageOf(error), "bad");
     } finally {
@@ -54,9 +60,17 @@ export function Rest({ run, onChange }: { run: RunView; onChange: (run: RunView)
   const potion = potionCost(floor);
   return (
     <Below>
-      <h2 className="text-lg">
-        选择一项祝福<span className="ml-3 text-sm text-soft">本局内持续有效</span>
-      </h2>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-lg">
+          选择一项祝福<span className="ml-3 text-sm text-soft">本局内持续有效</span>
+        </h2>
+        {day === null && (
+          <p className="iconed text-gold">
+            <Icon name="coin" />
+            {purse}
+          </p>
+        )}
+      </div>
       <ul className="grid gap-3 sm:grid-cols-3 sm:gap-4">
         {offer.choices.map((id, i) => (
           <li key={id} className="grid">
@@ -80,34 +94,41 @@ export function Rest({ run, onChange }: { run: RunView; onChange: (run: RunView)
         ))}
       </ul>
       {day === null && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <Button
-            look="plain"
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <Buy
+            price={change}
             busy={busy === "change"}
             disabled={busy !== null || purse < change}
             onClick={() => void choose({ type: "change", changes: offer.changes }, "change")}
           >
             更换选项
-            <Icon name="coin" />
-            {change}
-          </Button>
-          <Button
-            look="plain"
+          </Buy>
+          <Buy
+            price={potion}
             busy={busy === "potion"}
             disabled={busy !== null || offer.potion || hp >= maxHp || purse < potion}
             onClick={() => void choose({ type: "potion" }, "potion")}
           >
             恢复 {POTION}% 生命值
-            <Icon name="coin" />
-            {potion}
-          </Button>
-          <p className="iconed text-soft">
-            持有
-            <Icon name="coin" />
-            {purse}
-          </p>
+          </Buy>
         </div>
       )}
     </Below>
+  );
+}
+
+function Buy({
+  price,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "look" | "className"> & { price: number }) {
+  return (
+    <Button {...props} look="plain" className="flex-col gap-1! sm:flex-row sm:gap-[0.6em]!">
+      {children}
+      <span className="iconed text-gold">
+        <Icon name="coin" />
+        {price}
+      </span>
+    </Button>
   );
 }

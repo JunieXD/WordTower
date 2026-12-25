@@ -1,6 +1,6 @@
 import type { Stop } from "./limits.ts";
 import { markedWords, wordAt } from "./question.ts";
-import type { BattleEvent, Fight, Given, Question } from "./schemas.ts";
+import type { Answer, BattleEvent, Fight, Question } from "./schemas.ts";
 
 // What the server and the pages tell each other about a run.
 
@@ -9,35 +9,35 @@ export type AskedQuestion = { id: number } & (
   | { type: "context"; word: string; phonetic: string; story: string; options: string[] }
   // The blanks stand in the text as [[1]] to [[4]].
   | { type: "cloze"; text: string; options: string[] }
-  | { type: "translation"; word: string; phonetic: string; zh: string }
-  // One word is left out of the sentence, where [[1]] stands: its first letter, and how many it has.
-  | { type: "spelling"; zh: string; text: string; first: string; length: number }
+  // What the sentence is made of, in disorder, and among it some that don't belong.
+  | { type: "translation"; zh: string; chunks: string[] }
+  // One word is left out of the sentence, where [[1]] stands: how many letters it has, and which
+  // they are, each once and in disorder.
+  | { type: "spelling"; zh: string; text: string; letters: string[]; length: number }
 );
 
 export type Hint =
   // Two that are wrong.
-  | { type: "context"; out: string[] }
+  | { type: "context" | "translation"; out: string[] }
   // The word in the first blank.
   | { type: "cloze"; first: string }
-  | { type: "spelling"; letters: string }
-  // A few words of the sentence.
-  | { type: "translation"; part: string };
+  | { type: "spelling"; start: string };
 
 type Solution =
-  | { type: "context"; word: string; meaning: string; why: string }
+  | { type: "context"; word: string; phonetic: string; meaning: string; why: string }
   // `words`: the four, each with what the dictionary says.
   | { type: "cloze"; text: string; zh: string; words: { text: string; meaning: string }[] }
-  | { type: "translation"; word: string; meaning: string; en: string };
+  | { type: "translation"; word: string; phonetic: string; meaning: string; en: string };
 
 // What there is to say about a question once it is answered.
 export function solutionOf(
-  question: Question & { words: { text: string; meaning: string }[] },
+  question: Question & { words: { text: string; phonetic: string; meaning: string }[] },
 ): Solution {
-  const { text: word = "", meaning: senses = "" } = question.words[0] ?? {};
+  const { text: word = "", phonetic = "", meaning: senses = "" } = question.words[0] ?? {};
   switch (question.type) {
     case "context": {
       const { meaning, why } = question.content;
-      return { type: "context", word, meaning, why };
+      return { type: "context", word, phonetic, meaning, why };
     }
     case "cloze": {
       const words = markedWords(question.content.text).map((marked) => ({
@@ -47,7 +47,7 @@ export function solutionOf(
       return { type: "cloze", ...question.content, words };
     }
     case "translation":
-      return { type: "translation", word, meaning: senses, en: question.content.en };
+      return { type: "translation", word, phonetic, meaning: senses, en: question.content.en };
   }
 }
 
@@ -85,7 +85,7 @@ export type RunView = {
 export type AnswerResult = {
   no: number;
   correct: boolean;
-  given: Given;
+  given: Answer;
   solution: Solution;
   events: BattleEvent[];
   run: RunView;

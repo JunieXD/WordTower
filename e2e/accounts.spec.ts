@@ -32,3 +32,29 @@ test("pages that need an account send others to sign in, and back", async ({ pag
   await page.goto("/leaderboard");
   await expect(page).toHaveURL("/login?next=%2Franking");
 });
+
+test("on a phone the menu isn't there beside what is to be filled in, but a way back is", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "With more room it stands at the side");
+  await register(page);
+  const menu = page.getByRole("navigation", { name: "主导航" });
+  const back = page.getByRole("link", { name: "返回" });
+  await page.goto("/library");
+  await expect(menu).toBeVisible();
+  await page.getByRole("button", { name: "新建词库" }).click();
+  await page.getByLabel("名称").fill("这周的生词");
+  await page.getByRole("button", { name: "创建并添加" }).click();
+  await expect(page.getByRole("heading", { name: "这周的生词" })).toBeVisible();
+  await expect(menu).toBeHidden();
+  await back.click();
+  await expect(page).toHaveURL("/library");
+  await expect(menu).toBeVisible();
+  // Straight here, with nothing of ours to go back to.
+  await page.goto("/words");
+  await page.getByRole("link", { name: /已掌握$/ }).click();
+  await expect(page).toHaveURL("/words?only=firm");
+  await back.click();
+  await expect(page).toHaveURL("/profile");
+});

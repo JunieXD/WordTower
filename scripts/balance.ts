@@ -47,11 +47,10 @@ function answered(right: number, purse: number): Answered {
   const kind: Kind =
     at < 0.76 ? "context" : at < 0.84 ? "cloze" : at < 0.94 ? "spelling" : "translation";
   const fresh = random() < 0.2;
-  const untimed = fresh || kind === "translation";
   return {
     correct: random() < right,
     kind,
-    left: untimed ? null : Math.max(0, 0.95 * random() - 0.05),
+    left: fresh ? null : Math.max(0, 0.95 * random() - 0.05),
     fresh,
     revenge: !fresh && random() < 0.12,
     purse,

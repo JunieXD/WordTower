@@ -4,13 +4,22 @@ import { fighterOf } from "../../shared/battle.ts";
 import { levelOf } from "../../shared/level.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, type Me, messageOf } from "../api.ts";
-import { Claim } from "../components/account-form.tsx";
 import { useConfirm } from "../components/dialog.tsx";
 import { FormDialog } from "../components/form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Message } from "../components/message.tsx";
 import { toast } from "../components/toast.tsx";
-import { Field, Meter, PageTitle, Panel, rowClass, RowText, Stat } from "../components/ui.tsx";
+import {
+  ButtonLink,
+  Field,
+  Meter,
+  PageTitle,
+  Panel,
+  PasswordField,
+  rowClass,
+  RowText,
+  Stat,
+} from "../components/ui.tsx";
 import { currentMe, setMe } from "../session.ts";
 import { soundIsOn, turnSound } from "../sound.ts";
 import { HERO_SHEETS } from "../world/actor.ts";
@@ -57,6 +66,25 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
     <>
       <PageTitle icon="person">我的</PageTitle>
       <div className="grid gap-6">
+        {guest && (
+          <Panel>
+            <h2 className="mb-1 text-lg">注册</h2>
+            <p className="mb-4 text-soft">
+              {me.left > 0 ? `试玩还可作答 ${me.left} 题。` : "试玩题数已用完。"}
+              注册后现有进度会保留，可以参加每日挑战、创建词库，并在其他设备上继续学习。
+            </p>
+            <ButtonLink to="/login?new&next=/profile" size="lg" className="w-full">
+              注册
+            </ButtonLink>
+            <p className="mt-3 text-soft">
+              已有账号？
+              <Link to="/login" className="linked p-1">
+                登录
+              </Link>
+            </p>
+          </Panel>
+        )}
+
         <Panel className="lined p-0!">
           <div className="flex items-center gap-5 p-5">
             <div className="frame shrink-0">
@@ -94,23 +122,6 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
             </Stat>
           </dl>
         </Panel>
-
-        {guest && (
-          <Panel>
-            <h2 className="mb-1 text-lg">注册</h2>
-            <p className="mb-5 text-soft">
-              {me.left > 0 ? `试玩还可作答 ${me.left} 题。` : "试玩题数已用完。"}
-              注册后现有进度会保留，可以参加每日挑战、创建词库，并在其他设备上继续学习。
-            </p>
-            <Claim
-              submit="注册"
-              onDone={(after) => {
-                setHere(after);
-                toast("注册成功");
-              }}
-            />
-          </Panel>
-        )}
 
         <Panel className="lined p-0!">
           <Link to="/words" className={rowClass}>
@@ -223,22 +234,16 @@ function NewPassword({ username, onClose }: { username: string; onClose: () => v
     <FormDialog title="修改密码" submit="保存" ready send={change} onClose={onClose}>
       {/* So that the browser knows whose password it is to keep. */}
       <input type="text" autoComplete="username" value={username} readOnly hidden />
-      <Field
+      <PasswordField
         label="当前密码"
-        type="password"
         autoComplete="current-password"
-        required
-        maxLength={100}
         value={now}
         onChange={(event) => setNow(event.target.value)}
       />
-      <Field
+      <PasswordField
         label="新密码"
-        type="password"
         autoComplete="new-password"
-        required
         minLength={6}
-        maxLength={100}
         hint="至少 6 位"
         value={next}
         onChange={(event) => setNext(event.target.value)}

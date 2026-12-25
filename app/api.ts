@@ -25,17 +25,13 @@ async function attempt(request: Request, tooLong: number) {
 const AGAIN = /^(?:GET|PUT) |^POST \/api\/runs(?:\/\d+\/(?:answers|skill|rest))?$/;
 const WAITS = [700, 1500, 3000];
 
-// Nothing of ours takes long, but a translation waits its turn with the model.
-const isMarked = (init?: RequestInit) =>
-  typeof init?.body === "string" && init.body.includes('"type":"translation"');
-
 // Phones lose their network in lifts, and a new version takes the server away for two seconds: says
 // so, and tries for a while.
 async function patiently(input: RequestInfo | URL, init?: RequestInit) {
   const request = new Request(input, init);
   const path = request.url.slice(location.origin.length);
   const waits = AGAIN.test(`${request.method} ${path}`) ? WAITS : [];
-  const tooLong = waits.length > 0 && !isMarked(init) ? 8_000 : 20_000;
+  const tooLong = waits.length > 0 ? 8_000 : 20_000;
   // The first try may have been made already, by app/early.js.
   const early = request.method === "GET" ? window.early?.[path] : undefined;
   delete window.early?.[path];

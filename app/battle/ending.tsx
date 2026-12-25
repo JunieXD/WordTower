@@ -5,7 +5,6 @@ import { DAILY_QUESTIONS, type Stop } from "../../shared/limits.ts";
 import { markedWords } from "../../shared/question.ts";
 import type { RunView } from "../../shared/run.ts";
 import { type Answered, api, ask, type Me, type RunDetail } from "../api.ts";
-import { Claim } from "../components/account-form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Lately } from "../components/lately.tsx";
 import { Gains } from "../components/run.tsx";
@@ -17,7 +16,6 @@ import { Below } from "./below.tsx";
 
 // In the middle of a run, when someone has had all they can for now. It waits for them.
 export function Stopped({ run, stop }: { run: RunView; stop: Stop }) {
-  const { revalidate } = useRevalidator();
   if (stop === "day") {
     return (
       <Below>
@@ -36,7 +34,9 @@ export function Stopped({ run, stop }: { run: RunView; stop: Stop }) {
         <p className="mb-5">
           目前位于第 {run.floor} 层。注册后可以从这里继续，已学单词、金币和等级均会保留。
         </p>
-        <Claim submit="注册并继续" onDone={() => void revalidate()} />
+        <ButtonLink to="/login?new&next=/combat" size="lg" className="w-full">
+          注册并继续
+        </ButtonLink>
       </Panel>
     </Below>
   );
@@ -107,7 +107,7 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
         <Gains run={run} score={detail?.run} className="justify-center" />
         {me && <Lately me={me} />}
       </Panel>
-      <div className="grid gap-4 sm:auto-cols-fr sm:grid-flow-col">
+      <div className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col sm:gap-4">
         {daily ? (
           <Button size="lg" onClick={() => void navigate("/ranking")}>
             <Icon name="trophy" />
@@ -118,15 +118,17 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
             再次挑战
           </Button>
         )}
-        {me && canAfford(me.levels, me.coins) && (
-          <Button size="lg" look="plain" onClick={() => void navigate("/upgrade")}>
-            <Icon name="hammer" />
-            提升能力
+        <div className="grid auto-cols-fr grid-flow-col gap-3 sm:contents">
+          {me && canAfford(me.levels, me.coins) && (
+            <Button size="lg" look="plain" onClick={() => void navigate("/upgrade")}>
+              <Icon name="hammer" />
+              提升能力
+            </Button>
+          )}
+          <Button size="lg" look="plain" onClick={() => void navigate("/home")}>
+            返回主页
           </Button>
-        )}
-        <Button size="lg" look="plain" onClick={() => void navigate("/home")}>
-          返回主页
-        </Button>
+        </div>
       </div>
       {missed.length > 0 && (
         <Panel>

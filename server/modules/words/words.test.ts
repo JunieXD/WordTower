@@ -97,7 +97,7 @@ test("the words someone has met, by how they stand", async () => {
     [soon?.text, "going"],
     [firm?.text, "firm"],
   ]);
-  expect(all.words[1]).toMatchObject({ lapses: 2, meaning: `n. ${due?.text ?? ""}是` });
+  expect(all.words[1]).toMatchObject({ lapses: 2, meaning: `n. ${due?.text ?? ""}` });
   expect((await met({ only: "firm" })).words.map(({ text }) => text)).toEqual([firm?.text]);
   expect(await ok(api.me.$get())).toMatchObject({ due: all.counts.due, learned: 4 });
 

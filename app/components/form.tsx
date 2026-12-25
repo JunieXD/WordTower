@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { messageOf } from "../api.ts";
-import { Dialog } from "./dialog.tsx";
+import { Actions, Dialog } from "./dialog.tsx";
 import { Button, Notice } from "./ui.tsx";
 
 // Something to send: `busy` from then on, until it is refused, for a reason that is then the
@@ -20,6 +20,10 @@ export function useSending(send: () => Promise<void>) {
   }
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    // The keyboard of a phone would cover what comes of it.
+    const { activeElement } = document;
+    if (matchMedia("(pointer: coarse)").matches && activeElement instanceof HTMLElement)
+      activeElement.blur();
     void go();
   }
   return { busy, failure, go, onSubmit };
@@ -44,17 +48,17 @@ export function FormDialog({
   const { busy, failure, onSubmit } = useSending(send);
   return (
     <Dialog title={title} onClose={onClose}>
-      <form className="grid gap-5" onSubmit={onSubmit}>
+      <form className="grid gap-4 sm:gap-5" onSubmit={onSubmit}>
         {children}
         {failure !== null && <Notice bad>{failure}</Notice>}
-        <div className="flex justify-end gap-4">
+        <Actions>
           <Button look="plain" onClick={onClose}>
             取消
           </Button>
           <Button type="submit" busy={busy} disabled={!ready}>
             {submit}
           </Button>
-        </div>
+        </Actions>
       </form>
     </Dialog>
   );

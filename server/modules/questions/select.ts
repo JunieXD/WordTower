@@ -1,5 +1,5 @@
 import { sql } from "kysely";
-import type { QuestionType } from "../../../shared/question.ts";
+import type { Kind } from "../../../shared/pace.ts";
 import type { Executor } from "../../platform/db.ts";
 import { isLearned } from "../libraries/service.ts";
 
@@ -24,12 +24,14 @@ const WORDS_BEFORE_CLOZE = 15;
 const TRANSLATION_SHARE = 0.25;
 const DAYS_BEFORE_TRANSLATION = 3;
 
-// Spelling it, which needs no marking by the model, for those that have stayed longer: it goes wrong
-// more often than the meaning does, and whatever goes wrong comes back and takes the place of others.
+// Spelling it, for those that have stayed longer: it goes wrong more often than the meaning does, and
+// whatever goes wrong comes back and takes the place of others.
 const SPELLING_SHARE = 0.4;
 const DAYS_BEFORE_SPELLING = 7;
 // Of the translations those can be asked so that are about one plain word.
 const SPELLABLE = sql`content->>'en' ~ '\\[\\[[A-Za-z]{3,14}\\]\\]'`;
+// And those be put together that are right in one order only: an adverb goes in several places.
+const ONE_ORDER = sql`content->>'en' ~ '\\[\\[.+\\]\\]' AND content->>'en' !~ 'ly\\]\\]'`;
 
 // A question, and whether it, a translation, is asked as a word to spell.
 export type Next = { id: number; spelling: boolean };
@@ -42,7 +44,9 @@ async function first(query: ReturnType<typeof sql<{ question_id: number }>>, trx
 
 // Of a word's questions, one they haven't had, the most common meaning first, or else the one they
 // had longest ago.
-function questionOf(userId: number, type: QuestionType, wordId: number, spelling = false) {
+function questionOf(userId: number, kind: Exclude<Kind, "cloze">, wordId: number) {
+  const type = kind === "spelling" ? "translation" : kind;
+  const fit = kind === "spelling" ? SPELLABLE : kind === "translation" ? ONE_ORDER : sql`true`;
   return sql<{ question_id: number }>`
     SELECT qw.question_id
     FROM question_words qw
@@ -51,7 +55,7 @@ function questionOf(userId: number, type: QuestionType, wordId: number, spelling
       WHERE a.user_id = ${userId} AND a.question_id = qw.question_id
     ) seen ON true
     WHERE qw.word_id = ${wordId} AND qw.type = ${type} AND NOT qw.retired
-      ${spelling ? sql`AND (SELECT ${SPELLABLE} FROM questions WHERE id = qw.question_id)` : sql``}
+      AND (SELECT ${fit} FROM questions WHERE id = qw.question_id)
     ORDER BY seen.last NULLS FIRST, qw.place, random()
     LIMIT 1`;
 }
@@ -127,11 +131,7 @@ const clozeFor = (userId: number) => sql<{ question_id: number }>`
 
 // For the tower, from the libraries someone learns from; null when there is nothing to ask. A word
 // is first met in a story, later among others, and spelled or used in a sentence once it has stayed.
-export async function nextQuestion(
-  trx: Executor,
-  userId: number,
-  translate: boolean,
-): Promise<Next | null> {
+export async function nextQuestion(trx: Executor, userId: number): Promise<Next | null> {
   const { rows } = await sql<{ met: number; due: number }>`SELECT
     (SELECT count(*) FROM (
       SELECT 1 FROM user_words WHERE user_id = ${userId} LIMIT ${WORDS_BEFORE_CLOZE}) m) AS met,
@@ -149,12 +149,12 @@ export async function nextQuestion(
   if (!word) return null;
   const { word_id: id, stability } = word;
   const days = stability ?? 0;
-  if (translate && days >= DAYS_BEFORE_TRANSLATION && Math.random() < TRANSLATION_SHARE) {
+  if (days >= DAYS_BEFORE_TRANSLATION && Math.random() < TRANSLATION_SHARE) {
     const translation = await first(questionOf(userId, "translation", id), trx);
     if (translation !== null) return plain(translation);
   }
   if (days >= DAYS_BEFORE_SPELLING && Math.random() < SPELLING_SHARE) {
-    const spelling = await first(questionOf(userId, "translation", id, true), trx);
+    const spelling = await first(questionOf(userId, "spelling", id), trx);
     if (spelling !== null) return spelled(spelling);
   }
   return plain(await first(questionOf(userId, "context", id), trx));
@@ -181,8 +181,8 @@ const rarityAt = (floor: number) => Math.min(30_000, 1200 * 1.17 ** floor);
 const DAILY_CLOZE_SHARE = 0.15;
 const DAILY_SPELLING_SHARE = 0.15;
 
-// The day's question for this place, the same for everyone: chosen by whoever gets there first.
-// None that the model has to mark: it wouldn't mark all alike. A translation is one to spell.
+// The day's question for this place, the same for everyone: chosen by whoever gets there first. A
+// translation is one to spell.
 export async function dailyQuestion(
   trx: Executor,
   day: string,

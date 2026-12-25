@@ -7,7 +7,7 @@ test("a word is looked up in the story, the one asked about only afterwards", as
   await pick(page, "cet4");
   await expect(page.getByText("点击不认识的单词可以查看释义。")).toBeVisible();
   const word = page.locator("mark").first();
-  const box = page.locator("output").filter({ hasNotText: /^$/ });
+  const box = page.locator("output.window");
   await word.click();
   await expect(box).toHaveText("作答后才能查看这个单词的释义。");
   await page.keyboard.press("Escape");
@@ -16,7 +16,7 @@ test("a word is looked up in the story, the one asked about only afterwards", as
   await expect(box).toHaveText("词典未收录，可能是专有名词。");
   await answer(page, false);
   await word.click();
-  await expect(box).toContainText(/^four\w+.*n\. four\w+是$/);
+  await expect(box).toContainText(/^four\w+.*n\. four\w+$/);
   await box.getByRole("button", { name: /^将 four\w+ 加入生词本$/ }).click();
   await expect(box.getByRole("button", { name: /已在生词本中$/ })).toBeVisible();
 
@@ -26,7 +26,7 @@ test("a word is looked up in the story, the one asked about only afterwards", as
   // With the story they met it in.
   await page.getByRole("listitem").getByText("待复习").last().click({ force: true });
   await expect(page.getByRole("article")).toContainText(
-    /回答错误.*Here is a four\w+\..*你的选择是/,
+    /回答错误.*Here is a four\w+\..*你的选择：/,
   );
   await page.getByRole("link", { name: /已掌握$/ }).click();
   await expect(page.getByText("复习间隔超过三周的单词会显示在这里。")).toBeVisible();

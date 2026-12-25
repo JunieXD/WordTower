@@ -61,9 +61,11 @@
   --color-exp: #a07bff;
 }
 
-/* A phone on its side, and one with its keyboard open. */
+/* A phone on its side, and one that has little room even when it stands. */
 @custom-variant short (@media (max-height: 30rem) and (min-width: 40rem));
-@custom-variant squeezed (@media (max-height: 30rem) and (max-width: 40rem));
+@custom-variant low (@media (max-height: 38rem) and (max-width: 40rem));
+/* A window with room to spare. */
+@custom-variant roomy (@media (min-height: 52rem) and (min-width: 40rem));
 
 /* These differ from place to place, below: `inline` looks them up where they are used. */
 @theme inline {
@@ -157,6 +159,10 @@
     &:has(body nav) {
       scrollbar-gutter: stable;
     }
+    /* A fight fills the window: a finger that pulls at it neither moves nor reloads it. */
+    &:has(.fight) {
+      overscroll-behavior: none;
+    }
   }
   :lang(en) {
     font-family: "Tower En", var(--font-tower);
@@ -248,8 +254,11 @@
     inset 0 calc(-1 * var(--u)) var(--shade),
     inset 0 var(--u) var(--shine),
     var(--out);
-  &:hover:not(:disabled) {
-    filter: brightness(1.07);
+  /* A finger leaves no key it has pressed looking pressed. */
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      filter: brightness(1.07);
+    }
   }
   &:active:not(:disabled) {
     translate: 0 var(--u);
@@ -402,7 +411,9 @@
 }
 dialog {
   margin: auto;
-  overflow: visible;
+  max-height: calc(100 * var(--vh) - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   /* What is behind shows through every other pixel. */
   &::backdrop {
     background: repeating-conic-gradient(#0b0918 0 25%, rgb(11 9 24 / 0.55) 0 50%) 0 0 /
@@ -410,5 +421,11 @@ dialog {
   }
   &[open] {
     animation: rise 0.15s steps(3);
+  }
+  /* What is to be filled in stays out of the way of a phone's keyboard, which covers the lower half. */
+  @media (max-width: 40rem) {
+    &:has(form) {
+      margin-top: max(1rem, env(safe-area-inset-top));
+    }
   }
 }

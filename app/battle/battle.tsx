@@ -22,9 +22,8 @@ import { Sheet } from "./sheet.tsx";
 import { About, SkillKey } from "./skill.tsx";
 
 // Reasons for an answer to be refused after which the run is somewhere else than here: answered on
-// another device, past six in the morning, another question in place of one that can't be marked, or
-// a limit reached. It goes on from where it is now.
-const MOVED_ON = ["question_changed", "day_over", "question_replaced", "trial_over", "day_full"];
+// another device, past six in the morning, or a limit reached. It goes on from where it is now.
+const MOVED_ON = ["question_changed", "day_over", "trial_over", "day_full"];
 
 // A run from where it was entered on: it starts over when that is somewhere else, as when another
 // device has gone further.
@@ -63,8 +62,23 @@ function Fight({ entered }: { entered: RunView }) {
   useKeys(next);
   const settled = useSettled(result, next);
 
+  async function movedOn() {
+    toast("本局已在其他设备上继续，现已同步到最新进度");
+    await revalidate();
+  }
+
+  // What a skill or a rest has come to. The question stays as it is, with its options where they are.
+  async function change(after: RunView, name?: string) {
+    if (after.questionNo !== run.questionNo) {
+      await movedOn();
+      return;
+    }
+    setRun({ ...after, question: run.question });
+    scene.current?.change(after, name);
+  }
+
   async function answer(given: Answer) {
-    if (sending || result) return;
+    if (sending || moving || result) return;
     setSending(true);
     const ms = Math.round(clock.elapsed);
     clock.hold("answered", true);
@@ -80,8 +94,7 @@ function Fight({ entered }: { entered: RunView }) {
         }),
       );
       if (reply.run.questionNo !== run.questionNo + 1) {
-        toast("本局已在其他设备上继续，现已同步到最新进度");
-        await revalidate();
+        await movedOn();
         return;
       }
       setResult(reply);
@@ -122,9 +135,7 @@ function Fight({ entered }: { entered: RunView }) {
           json: { no: run.questionNo },
         }),
       );
-      // The question stays as it is, with its options where they are.
-      setRun({ ...after, question: run.question });
-      scene.current?.change(after, HEROES[after.fight.hero].skill.name);
+      await change(after, HEROES[after.fight.hero].skill.name);
     } catch (error) {
       toast(messageOf(error), "bad");
     } finally {
@@ -141,29 +152,31 @@ function Fight({ entered }: { entered: RunView }) {
     }
     if (stop) return <Stopped run={run} stop={stop} />;
     if (resting) {
-      return (
-        <Rest
-          run={run}
-          onChange={(after) => {
-            setRun({ ...after, question: run.question });
-            scene.current?.change(after);
-          }}
-        />
-      );
+      return <Rest run={run} onChange={change} />;
     }
     if (!question) return null;
     return (
       <QuestionView
         key={run.questionNo}
         question={question}
-        busy={sending}
+        busy={sending || moving}
         result={result}
         hint={run.hint}
         onAnswer={(given) => void answer(given)}
+        pace={
+          <Pace run={run} clock={clock}>
+            <SkillKey
+              run={run}
+              byLetter={question.type !== "spelling"}
+              busy={moving || sending || result !== null}
+              onUse={() => void useSkill()}
+              onAbout={() => setAbout("hero")}
+            />
+          </Pace>
+        }
         sheet={
           result && (
-            <Sheet result={result}>
-              <Rate key={question.id} questionId={question.id} />
+            <Sheet result={result} aside={<Rate questionId={question.id} />}>
               <Button
                 ref={next}
                 size="lg"
@@ -181,9 +194,8 @@ function Fight({ entered }: { entered: RunView }) {
       />
     );
   }
-  const asking = question !== null && !stop && !resting && !over;
   return (
-    <main className="flex h-[calc(100*var(--vh))] flex-col">
+    <main className="fight flex h-[calc(100*var(--vh))] flex-col">
       <div className="relative z-10 shrink-0 shadow-[0_var(--u)_var(--stone),0_calc(2*var(--u))_var(--edge)]">
         <Scene ref={scene} start={entered} about={setAbout}>
           <Link
@@ -193,17 +205,8 @@ function Fight({ entered }: { entered: RunView }) {
           >
             <Icon name="back" />
           </Link>
-          {asking && (
-            <SkillKey
-              run={run}
-              busy={moving || sending || result !== null}
-              onUse={() => void useSkill()}
-              onAbout={() => setAbout("hero")}
-            />
-          )}
           <SoundKey />
         </Scene>
-        {asking && <Pace key={run.questionNo} run={run} clock={clock} />}
       </div>
       <LookingUp value={lookingUp}>{below()}</LookingUp>
       {about && <About run={run} who={about} onClose={() => setAbout(null)} />}

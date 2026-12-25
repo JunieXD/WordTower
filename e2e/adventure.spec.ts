@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
-import { answer, goOn, pick, register, test } from "./steps.ts";
+import { answer, goOn, pick, press, register, test } from "./steps.ts";
 
 const Loose = z.looseObject({});
 
@@ -62,6 +62,23 @@ test("the skill is used, and says before that what it does", async ({ page }) =>
   await answer(page, true);
 });
 
+test("a skill that is still on its way keeps the answer waiting", async ({ page }) => {
+  await register(page);
+  await change(page, {}, { hero: "samurai", energy: 5 });
+  await pick(page, "cet4");
+  const option = page.getByRole("button", { name: /是$/ });
+  await expect(option).toBeEnabled();
+  const { promise: soon, resolve: go } = Promise.withResolvers<void>();
+  await page.route("**/skill", async (route) => {
+    await soon;
+    await route.fallback();
+  });
+  await page.getByRole("button", { name: "技能居合，可以使用" }).click();
+  await expect(option).toBeDisabled();
+  go();
+  await expect(option).toBeEnabled();
+});
+
 test("behind a guard one of three blessings is chosen, and the climb goes on", async ({ page }) => {
   await register(page);
   const offer = { choices: ["blade", "spring", "calm"], changes: 0, potion: false };
@@ -76,30 +93,58 @@ test("behind a guard one of three blessings is chosen, and the climb goes on", a
   await expect(page.getByText(/造成 \d+ 点伤害/)).toBeVisible();
 });
 
-test("a word is spelled letter by letter", async ({ page }) => {
+test("a word is spelled with its letters, each as often as it takes", async ({ page }) => {
   await register(page);
   const question = {
     id: 1,
     type: "spelling",
-    zh: "他说他明天会来。",
-    text: "He [[1]] he would come tomorrow.",
-    first: "s",
-    length: 4,
+    zh: "一只小猫坐在门口。",
+    text: "A [[1]] sat at the door.",
+    letters: ["t", "i", "n", "k", "e"],
+    length: 6,
   };
   await change(page, { question, limit: 60_000, fresh: false });
   await pick(page, "cet4");
-  const field = page.getByRole("textbox", { name: "拼写单词，共 4 个字母，首字母为 s" });
   await expect(page.getByText(/^速答 \+/)).toBeVisible();
-  await field.click();
-  await field.press("End");
-  await page.keyboard.type("a1i");
-  await expect(field).toHaveValue("sai");
-  await expect(page.getByRole("button", { name: "提交" })).toBeDisabled();
-  await page.keyboard.type("dx");
-  await expect(field).toHaveValue("said");
-  // The first letter stays.
-  for (let i = 0; i < 6; i++) await page.keyboard.press("Backspace");
-  await expect(field).toHaveValue("s");
-  await page.keyboard.type("aid");
-  await expect(page.getByRole("button", { name: "提交" })).toBeEnabled();
+  const word = page.getByRole("status", { name: /^共 6 个字母/ });
+  const send = page.getByRole("button", { name: "提交" });
+  for (const letter of "kitt") await press(page, letter);
+  await expect(word).toHaveText("kitt");
+  await expect(send).toBeDisabled();
+  await press(page, "撤回");
+  await expect(word).toHaveText("kit");
+  // Or with a keyboard, which has letters that aren't there.
+  await page.keyboard.type("tsex");
+  await expect(word).toHaveText("kitte");
+  await page.keyboard.press("n");
+  await expect(word).toHaveText("kitten");
+  await expect(send).toBeFocused();
+  await page.keyboard.press("Backspace");
+  await expect(word).toHaveText("kitte");
+});
+
+test("a sentence is put together from its pieces, and put right", async ({ page }) => {
+  await register(page);
+  const question = {
+    id: 1,
+    type: "translation",
+    zh: "士兵封锁了通往城市的道路。",
+    chunks: ["to the city.", "blockaded", "The soldiers", "decanted", "the road"],
+  };
+  const sent = page.waitForRequest("**/answers");
+  await change(page, { question });
+  await pick(page, "cet4");
+  const send = page.getByRole("button", { name: "提交" });
+  await expect(send).toBeDisabled();
+  for (const chunk of ["The soldiers", "decanted", "the road", "to the city."])
+    await press(page, chunk);
+  await expect(page.getByRole("button", { name: "decanted", exact: true })).toBeDisabled();
+  // One taken out leaves a gap for the next.
+  await press(page, "decanted，点击可取消");
+  await expect(send).toBeDisabled();
+  await press(page, "blockaded");
+  await send.click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    answer: { type: "translation", text: "The soldiers blockaded the road to the city." },
+  });
 });

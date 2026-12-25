@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { markWord, phonetic } from "./lexicon.ts";
+import { formsOf, markWord, phonetic } from "./lexicon.ts";
 
 test.each([
   ["prә'feʃәnl", "prəˈfeʃənl"],
@@ -35,6 +35,14 @@ test.each([
 test("what can't be made out isn't shown", () => {
   expect(phonetic("-fitʃә")).toBe("");
   expect(phonetic("")).toBe("");
+});
+
+const has = (text: string, form: string) => formsOf({ text, forms: [] }).has(form);
+test("regular forms, whatever the ending", () => {
+  expect(has("carry", "carried")).toBe(true);
+  expect(has("stop", "stopping")).toBe(true);
+  expect(has("make", "making")).toBe(true);
+  expect(has("play", "plaies")).toBe(false);
 });
 
 test("a word is found in all its forms", () => {

@@ -3,7 +3,7 @@ import { api, ask } from "../api.ts";
 import { FormDialog } from "../components/form.tsx";
 import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
-import { Button, TextArea } from "../components/ui.tsx";
+import { TextArea } from "../components/ui.tsx";
 import { isGuest } from "../session.ts";
 
 // What someone with an account thinks of a question they had; `before`, the stars they gave it earlier.
@@ -13,10 +13,14 @@ export function Rate({ questionId, before = 0 }: { questionId: number; before?: 
   if (isGuest()) return null;
   return (
     <>
-      <Button look="plain" size="sm" onClick={() => setOpen(true)}>
-        {given > 0 && <Icon name="star" />}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="-mx-2 flex min-h-10 shrink-0 items-center gap-1.5 px-2 text-sm text-soft hover:text-ink"
+      >
+        <Icon name="star" className={given > 0 ? "" : "opacity-60 grayscale"} />
         {given > 0 ? `${given} 星` : "评价"}
-      </Button>
+      </button>
       {open && (
         <Form
           questionId={questionId}

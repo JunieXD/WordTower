@@ -290,7 +290,6 @@ test("there is time to read, more for more words, and none is counted for what i
   const known = timeFor("context", story, false);
   expect(known).toBe(5000 + 40 * 450);
   expect(timeFor("context", story, true)).toBe(null);
-  expect(timeFor("translation", story, false)).toBe(null);
   expect(timeLeft(known, (known ?? 0) / 4)).toBe(0.75);
   expect(timeLeft(known, 1e9)).toBe(0);
 });

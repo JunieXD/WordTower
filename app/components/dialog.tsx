@@ -22,7 +22,7 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-label={title}
-      className="window w-[min(27rem,calc(100vw-2.5rem))] p-6"
+      className="window w-[min(27rem,calc(100vw-2rem))] p-5 sm:p-6"
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -37,6 +37,14 @@ export function Dialog({
   );
 }
 
+// What to press at the end: under the thumb on a phone, each as wide as the other.
+export const Actions = (props: { children: ReactNode }) => (
+  <div
+    {...props}
+    className="grid auto-cols-fr grid-flow-col gap-3 sm:flex sm:justify-end sm:gap-4"
+  />
+);
+
 type Question = { title: string; text: string; yes: string; danger?: boolean };
 
 // Asks before something that can't be undone.
@@ -50,14 +58,14 @@ export function Confirm({
   return (
     <Dialog title={title} onClose={() => onAnswer(false)}>
       <p className="mb-6 text-soft">{text}</p>
-      <div className="flex justify-end gap-4">
+      <Actions>
         <Button look="plain" onClick={() => onAnswer(false)}>
           取消
         </Button>
         <Button look={danger ? "danger" : "main"} onClick={() => onAnswer(true)}>
           {yes}
         </Button>
-      </div>
+      </Actions>
     </Dialog>
   );
 }

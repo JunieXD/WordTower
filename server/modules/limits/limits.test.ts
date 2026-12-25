@@ -1,12 +1,8 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { dayOf } from "../../../shared/day.ts";
-import { DAILY_QUESTIONS, DAILY_TRANSLATIONS, TRIAL } from "../../../shared/limits.ts";
+import { DAILY_QUESTIONS, TRIAL } from "../../../shared/limits.ts";
 import { ok, refusal, visitor } from "../../../test/client.ts";
 import { addLibrary, player, wordsOf } from "../../../test/fixtures.ts";
 import { answered, enter, questionOf, send, solve } from "../../../test/play.ts";
-import { db } from "../../platform/db.ts";
-import { env } from "../../platform/env.ts";
-import { mayTranslate } from "./service.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -59,22 +55,4 @@ test("with an account there is a limit for a day, and the next day more", async 
   const on = await enter(api);
   expect(on).toMatchObject({ id: run.id, stop: null });
   await ok(send(api, run.id, 1, solve(on.question, true)));
-});
-
-test("translations stop at one's own share, and at everyone's", async () => {
-  const { id, username } = await player([library]);
-  const other = await player([library]);
-  const day = dayOf(new Date());
-  expect(await mayTranslate({ id, username })).toBe(true);
-  expect(await mayTranslate({ id, username: null })).toBe(false);
-  await db.deleteFrom("model_usage").execute();
-  await db
-    .insertInto("model_usage")
-    .values({ day, user_id: id, calls: DAILY_TRANSLATIONS, credits: 1 })
-    .execute();
-  expect(await mayTranslate({ id, username })).toBe(false);
-  expect(await mayTranslate(other)).toBe(true);
-  await db.updateTable("model_usage").set({ credits: env.MODEL_CREDITS_A_DAY }).execute();
-  expect(await mayTranslate(other)).toBe(false);
-  await db.deleteFrom("model_usage").execute();
 });

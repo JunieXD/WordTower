@@ -22,7 +22,9 @@ export default function RunPage({ loaderData: { run, answers } }: Route.Componen
   const shown = onlyWrong ? wrong : answers;
   return (
     <>
-      <PageTitle icon={run.day === null ? "tower" : "sun"}>{runTitle(run)}</PageTitle>
+      <PageTitle icon={run.day === null ? "tower" : "sun"} parent="/history">
+        {runTitle(run)}
+      </PageTitle>
       <Panel className="mb-6">
         <p className="text-3xl">第 {run.floor} 层</p>
         <Gains run={run} score={run} className="mt-3" />

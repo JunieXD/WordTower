@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useState } from "react";
 
-// The numbers press the options, S uses the skill, Backspace takes the last word back, Enter goes on.
+// The numbers press the options, letters spell, S uses the skill, Backspace takes the last piece back,
+// Enter sends an answer and goes on after it.
 export function useKeys(next: RefObject<HTMLButtonElement | null>) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -12,16 +13,18 @@ export function useKeys(next: RefObject<HTMLButtonElement | null>) {
         return;
       }
       if (document.querySelector("dialog[open]")) return;
-      const typing = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
-      if (typing && !target.readOnly) return;
-      if (/^(?:[1-4s]|Backspace)$/.test(event.key)) {
-        document
-          .querySelector<HTMLButtonElement>(`button[data-key="${event.key}"]:not(:disabled)`)
-          ?.click();
-      } else if (event.key === "Enter" && next.current && !(target instanceof HTMLButtonElement)) {
-        event.preventDefault();
-        next.current.click();
-      }
+      if (!/^(?:[1-9a-z]|Backspace|Enter)$/i.test(event.key)) return;
+      // It presses what the keyboard is at by itself.
+      if (event.key === "Enter" && target instanceof Element && target.matches("a, button:enabled"))
+        return;
+      const button =
+        (event.key === "Enter" && next.current) ||
+        document.querySelector<HTMLButtonElement>(
+          `button[data-key="${event.key.length > 1 ? event.key : event.key.toLowerCase()}"]:not(:disabled)`,
+        );
+      if (!button) return;
+      event.preventDefault();
+      button.click();
     }
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);

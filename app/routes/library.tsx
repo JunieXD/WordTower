@@ -3,9 +3,10 @@ import { useBlocker, useNavigate } from "react-router";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, messageOf, type Word } from "../api.ts";
 import { Confirm, useConfirm } from "../components/dialog.tsx";
-import { useSending } from "../components/form.tsx";
+import { FormDialog, useSending } from "../components/form.tsx";
+import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
-import { BottomBar, Button, Field, Notice, PageTitle, Panel } from "../components/ui.tsx";
+import { BottomBar, Button, Field, Notice, PageTitle } from "../components/ui.tsx";
 import { AddWords } from "../library/add.tsx";
 import { WordList } from "../library/list.tsx";
 import { signedIn } from "../session.ts";
@@ -24,6 +25,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
   const [name, setName] = useState(library.name);
   const [words, setWords] = useState<Word[]>(library.words);
   const [recognizing, setRecognizing] = useState(false);
+  const [naming, setNaming] = useState(false);
   const [saved, setSaved] = useState(false);
   const has = new Set(words.map((word) => word.id));
 
@@ -81,24 +83,28 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
     <>
       <PageTitle
         icon="book"
+        parent="/library"
         action={
-          <Button look="danger" size="sm" disabled={busy} onClick={() => void remove()}>
-            删除词库
-          </Button>
+          <div className="flex shrink-0 gap-3">
+            <Button
+              look="plain"
+              size="sm"
+              aria-label="修改名称"
+              disabled={busy}
+              onClick={() => setNaming(true)}
+            >
+              <Icon name="pencil" />
+            </Button>
+            <Button look="danger" size="sm" disabled={busy} onClick={() => void remove()}>
+              删除
+            </Button>
+          </div>
         }
       >
-        编辑词库
+        {name}
       </PageTitle>
       {/* What is typed while it is being saved would be lost. */}
       <fieldset disabled={busy} className="grid gap-6">
-        <Panel>
-          <Field
-            label="名称"
-            value={name}
-            maxLength={30}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Panel>
         <AddWords has={has} onAdd={add} recognizing={recognizing} onRecognizing={setRecognizing} />
         <WordList
           words={words}
@@ -108,17 +114,13 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
       {changed && (
         <BottomBar className="rise grid gap-3">
           {failure !== null && <Notice bad>{failure}</Notice>}
-          <Button
-            size="lg"
-            busy={busy}
-            disabled={name.trim() === "" || recognizing}
-            onClick={() => void save()}
-          >
+          <Button size="lg" busy={busy} disabled={recognizing} onClick={() => void save()}>
             保存（共 {words.length} 个单词）
           </Button>
         </BottomBar>
       )}
       {asking}
+      {naming && <Rename before={name} onDone={setName} onClose={() => setNaming(false)} />}
       {blocker.state === "blocked" && (
         <Confirm
           title="尚未保存"
@@ -129,5 +131,39 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
         />
       )}
     </>
+  );
+}
+
+// Another name, kept with the words when they are saved.
+function Rename({
+  before,
+  onDone,
+  onClose,
+}: {
+  before: string;
+  onDone: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(before);
+  return (
+    <FormDialog
+      title="修改名称"
+      submit="确定"
+      ready={name.trim() !== ""}
+      send={() => {
+        onDone(name.trim());
+        onClose();
+        return Promise.resolve();
+      }}
+      onClose={onClose}
+    >
+      <Field
+        label="名称"
+        value={name}
+        maxLength={30}
+        required
+        onChange={(event) => setName(event.target.value)}
+      />
+    </FormDialog>
   );
 }

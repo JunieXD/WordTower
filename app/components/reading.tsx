@@ -21,13 +21,13 @@ export function Words({ children }: { children: string }) {
 }
 
 function Marked({ children }: { children: ReactNode }) {
-  return <mark className="bg-torch px-[0.2em] py-[0.1em] text-char">{children}</mark>;
+  return <mark className="scroll-my-12 bg-torch px-[0.2em] py-[0.1em] text-char">{children}</mark>;
 }
 
 // A story with its word marked.
 export function Story({ text, secret }: { text: string; secret: string[] }) {
   return (
-    <Reading className="text-lg" secret={secret}>
+    <Reading secret={secret}>
       {pieces(text).map((piece, i) =>
         piece.marked ? (
           <Marked key={i}>
@@ -76,11 +76,11 @@ function placeOf(word: HTMLElement, whole: HTMLElement): Pick<Tapped, "line" | "
 // English to read: a word that is tapped says what it means, but for the `secret` ones, which are
 // being asked about.
 export function Reading({
-  className,
+  leading = "leading-normal sm:leading-[1.75]",
   secret,
   children,
 }: {
-  className: string;
+  leading?: string;
   secret: string[];
   children: ReactNode;
 }) {
@@ -146,7 +146,7 @@ export function Reading({
       )}
       {/* To have every word in the way of the Tab key would make the page useless without a mouse. */}
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
-      <p lang="en" className={`touch-manipulation ${className}`} onClick={look}>
+      <p lang="en" className={`touch-manipulation text-lg ${leading}`} onClick={look}>
         {children}
       </p>
       {tapped && (

@@ -16,16 +16,15 @@ import { dayOf } from "../../../shared/day.ts";
 import { LEVEL_COINS, levelOf } from "../../../shared/level.ts";
 import { timeFor, timeLeft } from "../../../shared/pace.ts";
 import { type AnswerResult, type RunView, solutionOf } from "../../../shared/run.ts";
-import { type Answer, BattleEvent, Given } from "../../../shared/schemas.ts";
+import { Answer, BattleEvent } from "../../../shared/schemas.ts";
 import { db, type Executor } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
-import { LlmError } from "../../platform/llm.ts";
-import { log } from "../../platform/log.ts";
 import * as goals from "../goals/service.ts";
-import { mayTranslate, stopFor, stopped } from "../limits/service.ts";
+import { stopFor, stopped } from "../limits/service.ts";
 import { moveReach, remember } from "../memory/service.ts";
 import { dailyQuestion, metQuestion, nextQuestion } from "../questions/select.ts";
+import { othersFor } from "../questions/sentence.ts";
 import {
   beat,
   columnsOf,
@@ -37,7 +36,7 @@ import {
   type Run,
   stateOf,
 } from "./fight.ts";
-import { judgeOnce } from "./judge.ts";
+import { judge } from "./judge.ts";
 import { asked, hintFor, type Kept, kindOf, questionById, textOf } from "./question.ts";
 
 // How strong someone is, and how much they have learned.
@@ -77,6 +76,11 @@ export async function viewOf(run: Run, viewer: Viewer): Promise<RunView> {
   const { floor, hp, enemyHp, enemyMaxHp, enemyAttack, ...fight } = stateOf(run);
   const fighter = fighterIn(run.day, strength);
   const facts = question && (await factsOf(db, viewer.id, run.day, question));
+  const [word] = question?.words ?? [];
+  const others =
+    question?.type === "translation" && word && !run.spelling
+      ? await othersFor(db, question.id, question.content, word)
+      : [];
   return {
     id: run.id,
     day: run.day,
@@ -95,25 +99,25 @@ export async function viewOf(run: Run, viewer: Viewer): Promise<RunView> {
     ended,
     record,
     stop,
-    question: question && asked(question, run.spelling),
+    question: question && asked(question, run.spelling, others),
     limit: question && facts && limitFor(run, question, facts),
     fresh: facts?.fresh ?? false,
     revenge: facts?.revenge ?? false,
-    hint: question && fight.hero === "mage" && fight.skill ? hintFor(question, run.spelling) : null,
+    hint:
+      question && fight.hero === "mage" && fight.skill
+        ? hintFor(question, run.spelling, others)
+        : null,
   };
 }
 
-// The next question of a run. `translate`: whether the model may be asked to mark one.
-function questionFor(
+// The next question of a run.
+const questionFor = (
   trx: Executor,
   userId: number,
   day: string | null,
   floor: number,
   no: number,
-  translate: boolean,
-) {
-  return day === null ? nextQuestion(trx, userId, translate) : dailyQuestion(trx, day, floor, no);
-}
+) => (day === null ? nextQuestion(trx, userId) : dailyQuestion(trx, day, floor, no));
 
 async function openRun(userId: number, day: string | null) {
   const query = db.selectFrom("runs").selectAll().where("user_id", "=", userId);
@@ -159,7 +163,6 @@ export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
   if (stop) throw stopped(stop);
   if (!daily) await assertWords(userId);
 
-  const translate = !daily && (await mayTranslate(viewer));
   try {
     const run = await db.transaction().execute(async (trx) => {
       // Health that is bought meanwhile (auth/profile.ts) waits, and is added to this run.
@@ -170,7 +173,7 @@ export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
         fighterIn(day, strength),
         luckIn(day),
       );
-      const question = await questionFor(trx, userId, day, 1, 1, translate);
+      const question = await questionFor(trx, userId, day, 1, 1);
       if (question === null) throw new Error("There are words but no question");
       await meet(trx, userId, start.enemy);
       return trx
@@ -225,27 +228,11 @@ async function sameAgain(run: Run, no: number, viewer: Viewer): Promise<AnswerRe
   return {
     no,
     correct: before.correct,
-    given: Given.parse(before.given),
+    given: Answer.parse(before.given),
     solution: solutionOf(question),
     events: z.array(BattleEvent).parse(before.events),
     run: view,
   };
-}
-
-// The model can't mark this one now. Nobody has to wait for it: another question takes its place.
-async function askOther(run: Run): Promise<never> {
-  const other =
-    (await nextQuestion(db, run.user_id, false)) ?? (await metQuestion(db, run.user_id));
-  if (other !== null) {
-    await db
-      .updateTable("runs")
-      .set({ question_id: other.id, spelling: other.spelling })
-      .where("id", "=", run.id)
-      .where("question_no", "=", run.question_no)
-      .where("question_id", "=", run.question_id)
-      .execute();
-  }
-  throw new AppError(503, "question_replaced", "批改服务繁忙，本题不计入成绩，已更换题目");
 }
 
 // Answers question `no` of the run, `ms` after seeing it.
@@ -268,21 +255,6 @@ export async function answer(
 
   const question = await questionById(db, before.question_id);
   const facts = await factsOf(db, userId, before.day, question);
-  const { hero, skill } = stateOf(before);
-  // Outside the transaction: marking a translation asks the model.
-  const verdict = await judgeOnce(
-    `${runId} ${no} ${question.id}`,
-    viewer,
-    question,
-    { spelling: before.spelling, hinted: hero === "mage" && skill },
-    given,
-    ms,
-  ).catch((error: unknown) => {
-    if (!(error instanceof LlmError)) throw error;
-    log("warn", "Translation not marked", { error });
-    return askOther(before);
-  });
-  const translate = !daily && (await mayTranslate(viewer));
 
   const now = new Date();
   const done = await db.transaction().execute(async (trx) => {
@@ -290,15 +262,17 @@ export async function answer(
     // the two could each wait for the other.
     const strength = await strengthOf(trx, userId).forUpdate().executeTakeFirstOrThrow();
     const run = await ownRun(trx, userId, runId, true);
-    // Answered in another tab in the meantime, or given another question.
-    if (run.ended_at || run.question_no !== no || run.question_id !== question.id) return null;
+    // Answered in another tab in the meantime.
+    if (run.ended_at || run.question_no !== no) return null;
 
     const kind = kindOf(question, run.spelling);
     const state = stateOf(run);
+    const hinted = state.hero === "mage" && state.skill;
+    const { correct, recalls } = judge(question, { spelling: run.spelling, hinted }, given, ms);
     const { after, events: fought } = resolve(
       state,
       {
-        correct: verdict.correct,
+        correct,
         kind,
         left: timeLeft(limitFor(run, question, facts), ms),
         ...facts,
@@ -310,17 +284,16 @@ export async function answer(
     const events = await beat(trx, userId, state.enemy, fought);
     if (after.floor > run.floor) await meet(trx, userId, after.enemy);
 
-    const fresh = await remember(trx, userId, verdict.recalls, now);
+    const fresh = await remember(trx, userId, recalls, now);
     const isNew = (wordId: number) => fresh.some((recall) => recall.wordId === wordId);
     events.push(
       ...(await goals.count(trx, userId, {
-        correct: verdict.correct ? 1 : 0,
-        reviewed: verdict.recalls.filter(({ wordId, how }) => how !== "wrong" && !isNew(wordId))
-          .length,
+        correct: correct ? 1 : 0,
+        reviewed: recalls.filter(({ wordId, how }) => how !== "wrong" && !isNew(wordId)).length,
         combo: after.combo,
       })),
     );
-    const exp = verdict.correct ? EXP[kind] : 0;
+    const exp = correct ? EXP[kind] : 0;
     const { level } = levelOf(strength.exp + exp);
     if (level > levelOf(strength.exp).level)
       events.push({ type: "level_up", level, coins: LEVEL_COINS });
@@ -345,8 +318,8 @@ export async function answer(
         user_id: userId,
         question_id: question.id,
         floor: run.floor,
-        correct: verdict.correct,
-        given: JSON.stringify(verdict.given),
+        correct,
+        given: JSON.stringify(given),
         events: JSON.stringify(events),
         answered_at: now,
       })
@@ -362,7 +335,7 @@ export async function answer(
     const same = { id: question.id, spelling: run.spelling };
     const next = ended
       ? same
-      : ((await questionFor(trx, userId, run.day, after.floor, floorNo, translate)) ??
+      : ((await questionFor(trx, userId, run.day, after.floor, floorNo)) ??
         (await metQuestion(trx, userId)) ??
         same);
     const updated = await trx
@@ -381,14 +354,14 @@ export async function answer(
       .where("id", "=", run.id)
       .returningAll()
       .executeTakeFirstOrThrow();
-    return { events, updated };
+    return { correct, events, updated };
   });
   if (!done) return sameAgain(await ownRun(db, userId, runId), no, viewer);
 
   return {
     no,
-    correct: verdict.correct,
-    given: verdict.given,
+    correct: done.correct,
+    given,
     solution: solutionOf(question),
     events: done.events,
     run: await viewOf(done.updated, viewer),

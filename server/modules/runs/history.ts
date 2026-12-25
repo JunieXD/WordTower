@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 import { dayOf } from "../../../shared/day.ts";
-import { Given, Question } from "../../../shared/schemas.ts";
+import { Answer, Question } from "../../../shared/schemas.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 
@@ -73,7 +73,7 @@ const answersOf = (userId: number) =>
         eb
           .selectFrom("question_words as qw")
           .innerJoin("words as w", "w.id", "qw.word_id")
-          .select(["w.text", "w.meaning"])
+          .select(["w.text", "w.phonetic", "w.meaning"])
           .whereRef("qw.question_id", "=", "q.id")
           .orderBy("w.id"),
       ).as("words"),
@@ -85,7 +85,7 @@ type Row = Awaited<ReturnType<ReturnType<typeof answersOf>["execute"]>>[number];
 const shown = ({ answered_at, given, content, type, ...row }: Row) => ({
   ...row,
   ...Question.parse({ type, content }),
-  given: Given.parse(given),
+  given: Answer.parse(given),
   answeredAt: answered_at.toISOString(),
 });
 

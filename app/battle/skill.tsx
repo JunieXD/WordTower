@@ -1,18 +1,21 @@
 import { canUseSkill, isSealed, skillCost } from "../../shared/battle.ts";
 import { BLESSINGS, HEROES, MONSTERS } from "../../shared/cast.ts";
 import type { RunView } from "../../shared/run.ts";
-import { Dialog } from "../components/dialog.tsx";
+import { Actions, Dialog } from "../components/dialog.tsx";
 import { Button } from "../components/ui.tsx";
 import { KeyHint } from "./stage.tsx";
 
 // The hero's skill, with the right answers it still needs. Pressed too early it says what it does.
+// `byLetter`: whether S presses it, which it doesn't where a word is spelled.
 export function SkillKey({
   run,
+  byLetter,
   busy,
   onUse,
   onAbout,
 }: {
   run: RunView;
+  byLetter: boolean;
   busy: boolean;
   onUse: () => void;
   onAbout: () => void;
@@ -29,13 +32,13 @@ export function SkillKey({
   return (
     <button
       type="button"
-      data-key="s"
+      {...(byLetter && { "data-key": "s" })}
       disabled={busy}
       aria-label={`技能${skill.name}，${ready ? "可以使用" : state}`}
       onClick={ready ? onUse : onAbout}
-      className={`key flex h-10 items-center gap-2.5 px-3.5 leading-none ${ready ? "key-main" : ""}`}
+      className={`key flex h-10 shrink-0 items-center gap-2.5 px-3.5 leading-none ${ready ? "key-main" : ""}`}
     >
-      <KeyHint>S</KeyHint>
+      {byLetter && <KeyHint>S</KeyHint>}
       {skill.name}
       {fight.skill || isSealed(fight) ? (
         <span className="text-sm opacity-70">{state}</span>
@@ -91,9 +94,9 @@ export function About({
           </>
         )}
       </dl>
-      <div className="flex justify-end">
+      <Actions>
         <Button onClick={onClose}>继续答题</Button>
-      </div>
+      </Actions>
     </Dialog>
   );
 }

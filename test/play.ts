@@ -18,13 +18,14 @@ export const send = (api: Api, runId: number, no: number, answer: Answer, ms?: n
 
 // The right answer to one of the made-up words, or a wrong one.
 export function solve(question: AskedQuestion | null, right: boolean): Answer {
+  if (question?.type === "context")
+    return { type: "context", choice: `${question.word}${right ? "是" : "甲"}` };
+  if (question?.type !== "spelling" && question?.type !== "translation")
+    throw new Error("Not a question these tests answer");
   // "这里有一个tagabab。"
-  if (question?.type === "spelling") {
-    const word = /[a-z]+/.exec(question.zh)?.[0] ?? "";
-    return { type: "spelling", text: right ? word : "wrong" };
-  }
-  if (question?.type !== "context") throw new Error("Not a question these tests answer");
-  return { type: "context", choice: `${question.word}${right ? "是" : "甲"}` };
+  const word = right ? (/[a-z]+/.exec(question.zh)?.[0] ?? "") : "wrong";
+  const { type } = question;
+  return { type, text: type === "spelling" ? word : `Here is a ${word}.` };
 }
 
 // Asks this question next in a run.

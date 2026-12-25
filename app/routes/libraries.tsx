@@ -191,7 +191,7 @@ function Create({ onClose }: { onClose: () => void }) {
   return (
     <FormDialog
       title="新建词库"
-      submit="创建并添加单词"
+      submit="创建并添加"
       ready={name.trim() !== ""}
       send={create}
       onClose={onClose}

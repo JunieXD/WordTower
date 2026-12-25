@@ -4,11 +4,10 @@
 // a thousand words take most of a day. Nothing runs this by itself.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { z } from "zod";
-import { LlmError } from "../server/platform/llm.ts";
 import { ContextGuess } from "../shared/schemas.ts";
 import { type Checked, checkCloze, checkContext, checkTranslation } from "./check.ts";
 import { entryOf, hardWordsIn, readWords, type WordRow, worthAsking } from "./lexicon.ts";
-import { spent } from "./model.ts";
+import { ModelError, spent } from "./model.ts";
 import { writeCloze, writeContexts, writePairs } from "./write.ts";
 
 const CORE = ["zk", "gk", "cet4", "cet6", "ky"];
@@ -63,7 +62,7 @@ async function work<T>(queue: T[], job: (item: T) => Promise<void>) {
     try {
       await job(item);
     } catch (error) {
-      if (!(error instanceof LlmError)) throw error;
+      if (!(error instanceof ModelError)) throw error;
       drop(error.message);
     }
     if (--left % 25 === 0) report(left);

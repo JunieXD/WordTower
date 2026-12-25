@@ -98,7 +98,7 @@ export default function HeroPage({ loaderData }: Route.ComponentProps) {
         角色
       </PageTitle>
       <Panel className="p-0!">
-        <Hall className="h-[calc(92*var(--px))]">
+        <Hall className="h-[calc(78*var(--px))] sm:h-[calc(92*var(--px))]">
           <Standing
             key={shown}
             ref={figure}

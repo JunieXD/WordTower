@@ -87,7 +87,7 @@ export default function Ranking({ loaderData: { which, daily } }: Route.Componen
           <div className="flex flex-wrap items-center justify-between gap-4 border-b-[length:var(--u)] border-line p-5">
             <p>{ranking.length === 0 ? "今天暂无人参加挑战。" : "你今天尚未参加挑战。"}</p>
             {isGuest() ? (
-              <ButtonLink to="/profile">注册并参加</ButtonLink>
+              <ButtonLink to="/login?new&next=/combat/daily">注册并参加</ButtonLink>
             ) : (
               <ButtonLink to="/combat/daily">开始挑战</ButtonLink>
             )}

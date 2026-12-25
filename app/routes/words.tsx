@@ -39,7 +39,9 @@ export default function WordsPage({ loaderData: { only, met } }: Route.Component
   const counts = { due, going, firm, all: due + going + firm };
   return (
     <>
-      <PageTitle icon="book">已学单词</PageTitle>
+      <PageTitle icon="book" parent="/profile">
+        已学单词
+      </PageTitle>
       <Panel className="p-0!">
         <nav aria-label="分类" className="grid grid-cols-4">
           {PARTS.map((part) => (

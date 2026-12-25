@@ -19,7 +19,9 @@ export default function Monsters({ loaderData }: Route.ComponentProps) {
   const met = loaderData.filter(({ beaten }) => beaten !== null).length;
   return (
     <>
-      <PageTitle icon="paw">怪物图鉴</PageTitle>
+      <PageTitle icon="paw" parent="/home">
+        怪物图鉴
+      </PageTitle>
       <p className="mb-5 text-soft">
         已发现 {met}/{loaderData.length} 种。首次击败每种怪物，可额外获得金币。
       </p>

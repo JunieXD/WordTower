@@ -36,7 +36,9 @@ export default function HistoryPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
-      <PageTitle icon="scroll">历史记录</PageTitle>
+      <PageTitle icon="scroll" parent="/profile">
+        历史记录
+      </PageTitle>
       {runs.length === 0 ? (
         <Panel>
           <p className="mb-5 text-soft">每一局的题目和答案会记录在这里。</p>

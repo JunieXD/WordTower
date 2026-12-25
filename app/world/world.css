@@ -15,7 +15,8 @@
 }
 .wall {
   position: absolute;
-  inset: auto 0 0;
+  /* Where there is little room, some of the floor is left out below. */
+  inset: auto 0 calc(-1 * var(--sink, 0) * var(--px));
   /* Two storeys: the one they are on, and the next one up. */
   height: calc(300 * var(--px));
   background: url("../assets/tower.png") 50% 100% / calc(320 * var(--px)) calc(150 * var(--px));

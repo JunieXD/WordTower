@@ -3,7 +3,7 @@
 //   node --env-file=.env scripts/simulate.ts [rarity] [library] [stories a day] [days]
 // `rarity` is their level: the place by frequency around which they know every other word. It goes
 // through the server's own code, on the database of .env, as someone who is deleted at the end, also
-// after Ctrl+C. A day passes by moving everything they did back by one. The model isn't asked.
+// after Ctrl+C. A day passes by moving everything they did back by one.
 import { sql } from "kysely";
 import { canUseSkill, costOf } from "../shared/battle.ts";
 import { HERO_IDS, HEROES } from "../shared/cast.ts";
@@ -96,15 +96,19 @@ async function respond(shown: AskedQuestion): Promise<{ given: Answer; ms: numbe
   if (type === "translation" && shown.type === "spelling") {
     asked.spell++;
     const right = markedWords(content.en)[0] ?? "";
-    // Who knows the word but not how to write it is a letter off.
+    // Who knows the word but not how to write it is a letter off; some who don't see it in the
+    // letters.
     const near = `${right.slice(0, -1)}${right.endsWith("x") ? "y" : "x"}`;
-    const text = !knew ? "wrong" : chance(0.75) ? right : near;
-    return { given: { type: "spelling", text }, ms: 9000, time: 1 };
+    const text = chance(knew ? 0.85 : 0.25) ? right : knew ? near : "wrong";
+    return { given: { type: "spelling", text }, ms: 10_000, time: 1 };
   }
   if (type === "translation") {
     asked.translate++;
-    const text = chance(knew ? 0.8 : 0.1) ? unmarked(content.en) : "不会";
-    return { given: { type, text }, ms: 20_000, time: 1.5 };
+    const right = unmarked(content.en);
+    // Who knows the word may still put the others in the wrong order; the others guess, one of four.
+    const mixed = right.split(" ").toReversed().join(" ");
+    const text = chance(knew ? 0.9 : 0.25) ? right : knew ? mixed : "wrong";
+    return { given: { type, text }, ms: 18_000, time: 1.5 };
   }
   // Half of what they don't know they work out from the story.
   const right = chance(knew ? 0.97 : 0.5);

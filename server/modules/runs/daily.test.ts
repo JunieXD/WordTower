@@ -73,19 +73,20 @@ test("the daily challenge asks everyone the same, once a day, and ranks them", a
   expect(await enter(ann.api, true)).toMatchObject({ day: "2030-05-06", floor: 1 });
 });
 
-const stories = () => db.updateTable("question_words").where("type", "=", "context");
-
 test("a story of the day is about a word's most common meaning", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-08-01T12:00:00+08:00") });
-  // Of all words only one is still asked about so.
+  // Of all words only one is still asked about so, and none is to be spelled.
   const [only] = words;
-  await stories()
-    .set({ place: 2 })
-    .where("word_id", "!=", only?.id ?? 0)
+  const places = db.updateTable("question_words");
+  await places.set({ place: 2 }).execute();
+  await places
+    .set({ place: 1 })
+    .where("word_id", "=", only?.id ?? 0)
+    .where("type", "=", "context")
     .execute();
   const { api } = await player();
   const { question } = await enter(api, true);
-  await stories().set({ place: 1 }).execute();
+  await places.set({ place: 1 }).execute();
   expect(question).toMatchObject({ type: "context", word: only?.text });
 });
 
