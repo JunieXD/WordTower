@@ -16,6 +16,8 @@ const Reply = z
 test("someone new plays a run without an account, to the end, and then another", async ({
   page,
 }) => {
+  // A whole run, one question after another.
+  test.slow();
   await page.goto("/");
   await page.getByRole("button", { name: "开始试玩" }).click();
   await pick(page, "cet4");
