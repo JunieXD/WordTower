@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from "vitest";
+import { coinsOf, FIRST_COINS } from "../../../shared/battle.ts";
 import { DAILY_QUESTIONS } from "../../../shared/limits.ts";
 import type { Answer } from "../../../shared/schemas.ts";
 import { ok, refusal, visitor } from "../../../test/client.ts";
@@ -25,14 +26,16 @@ test("a climb: right answers go up and earn, wrong ones hurt, and it ends at no 
     expect(result).toMatchObject({ no: ++answers, correct: true });
     ({ run } = result);
   }
-  expect(run).toMatchObject({ floor: 2, exp: 10 * answers, coins: 5 });
+  // Five for the floor, and more for the first of its kind.
+  let coins = 5 + FIRST_COINS;
+  expect(run).toMatchObject({ floor: 2, exp: 10 * answers, coins });
   // Each word met with the question it was met in.
   const { words: met } = await ok(api.words.met.$get({ query: {} }));
   const [about] = await ok(api.words.met[":id"].$get({ param: { id: String(met[0]?.id) } }));
   expect(about).toMatchObject({ type: "context", correct: true, words: [{ text: met[0]?.text }] });
   expect(await ok(api.me.$get())).toMatchObject({
     exp: 10 * answers,
-    coins: 5,
+    coins,
     bestFloor: 2,
     learned: answers,
     climbing: { floor: 2, hp: 100 },
@@ -45,6 +48,7 @@ test("a climb: right answers go up and earn, wrong ones hurt, and it ends at no 
     const result = await ok(send(api, run.id, run.questionNo, solve(question, false)));
     expect(result.correct).toBe(false);
     expect(result.run.hp).toBeLessThan(run.hp);
+    coins += coinsOf(result.events);
     ({ run } = result);
   }
   expect(run).toMatchObject({ hp: 0, floor: 2, question: null, record: true });
@@ -52,7 +56,7 @@ test("a climb: right answers go up and earn, wrong ones hurt, and it ends at no 
   expect(await refusal(send(api, run.id, run.questionNo, solve(question, true)))).toBe(
     "409 question_changed",
   );
-  expect(await ok(api.me.$get())).toMatchObject({ climbing: null, exp: 10 * answers, coins: 5 });
+  expect(await ok(api.me.$get())).toMatchObject({ climbing: null, exp: 10 * answers, coins });
   // Another one starts from the bottom, and is a record only when it gets higher.
   const next = await enter(api);
   expect(next).toMatchObject({ floor: 1, hp: 100, questionNo: 1, record: false });

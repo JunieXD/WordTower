@@ -22,7 +22,7 @@ test("an answer gets there although the network fails, and counts once", async (
   await wrong.click();
   await expect(wrong).toHaveClass(/key-main/);
   await wrong.click({ force: true });
-  await expect(page.getByText("网络不太稳，正在重试")).toBeVisible();
+  await expect(page.getByText("网络不稳定，正在重试")).toBeVisible();
   await expect(goOn(page)).toBeVisible({ timeout: 10_000 });
   expect(tries).toBe(4);
   await page.unroute("**/answers");
@@ -49,14 +49,14 @@ test("a page that can't get what it shows says so while it tries again", async (
     else await route.continue();
   });
   await page.goto("/history");
-  await expect(page.getByText("网络不太稳，正在重试")).toBeVisible();
+  await expect(page.getByText("网络不稳定，正在重试")).toBeVisible();
   await expect(page.getByRole("heading", { name: "历史记录" })).toBeVisible();
 });
 
 test("the ranking of today is asked for when they come to it", async ({ page }) => {
   await register(page);
   await page.goto("/ranking?day=yesterday");
-  await expect(page.getByText("昨天没有人挑战。")).toBeVisible();
+  await expect(page.getByText("昨天无人参加挑战。")).toBeVisible();
   const asked = page.waitForRequest(/\/api\/daily\?day=today$/);
   await page.getByRole("link", { name: "今天" }).click();
   await asked;
@@ -72,9 +72,9 @@ test("the title page is there before its scripts, and what is pressed isn't lost
     await route.continue();
   });
   await page.goto("/", { waitUntil: "commit" });
-  await page.getByRole("button", { name: "先玩一局" }).click();
+  await page.getByRole("button", { name: "开始试玩" }).click();
   go();
-  await expect(page.getByRole("heading", { name: "先选一个要背的词库" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "选择要学习的词库" })).toBeVisible();
   // Whoever has been here goes straight on.
   await page.goto("/");
   await expect(page).toHaveURL("/home");

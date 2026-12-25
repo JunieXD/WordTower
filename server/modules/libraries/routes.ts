@@ -4,7 +4,7 @@ import { body, type Env, Id, idParam, signedIn, withAccount } from "../../platfo
 import { MOST_WORDS } from "../../../shared/limits.ts";
 import * as libraries from "./service.ts";
 
-const Name = z.string().trim().min(1, "给词库起个名字").max(30, "名字最多 30 个字");
+const Name = z.string().trim().min(1, "请填写词库名称").max(30, "词库名称最多 30 个字");
 
 export const libraryRoutes = new Hono<Env>()
   .get("/", signedIn, async (c) => c.json(await libraries.listLibraries(c.var.viewer.id)))
@@ -28,7 +28,7 @@ export const libraryRoutes = new Hono<Env>()
     body(
       z.object({
         name: Name,
-        wordIds: z.array(Id).max(MOST_WORDS, `一个词库最多 ${MOST_WORDS} 个词`),
+        wordIds: z.array(Id).max(MOST_WORDS, `每个词库最多 ${MOST_WORDS} 个单词`),
       }),
     ),
     async (c) => {

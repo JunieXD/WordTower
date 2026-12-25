@@ -17,35 +17,35 @@ test("someone new plays a run without an account, to the end, and then another",
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "先玩一局" }).click();
+  await page.getByRole("button", { name: "开始试玩" }).click();
   await pick(page, "cet4");
   await expect(page).toHaveURL("/combat");
   await expect(page.getByText("第 1 层")).toBeVisible();
 
   await answer(page, true);
-  await expect(page.getByText(/答对了|没答对/)).toBeVisible();
+  await expect(page.getByText(/回答正确|回答错误/)).toBeVisible();
   await goOn(page).click();
   // Back to the menu and in again: it goes on where it was.
-  await page.getByRole("link", { name: /回到主页/ }).click();
+  await page.getByRole("link", { name: /返回主页/ }).click();
   await page.getByRole("link", { name: /^继续闯塔/ }).click();
 
   for (let i = 0; i < 40; i++) {
     await answer(page, false);
-    const last = (await goOn(page).textContent())?.includes("看结算");
+    const last = (await goOn(page).textContent())?.includes("查看结算");
     await goOn(page).click();
     if (last) break;
   }
-  await expect(page.getByText("这一局到这里")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "答错的词" })).toBeVisible();
-  await page.getByRole("button", { name: "再来一局" }).click();
-  await expect(page.getByText("这一局到这里")).toBeHidden();
+  await expect(page.getByText("本局结束")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "答错的单词" })).toBeVisible();
+  await page.getByRole("button", { name: "再次挑战" }).click();
+  await expect(page.getByText("本局结束")).toBeHidden();
   await expect(page.getByText("100/100")).toBeVisible();
   await answer(page, true);
 
   await page.goto("/history");
   await page.getByRole("link", { name: /第 1 次闯塔/ }).click();
-  await page.getByRole("button", { name: /只看答错的/ }).click();
-  await expect(page.getByRole("button", { name: "看全部的题" })).toBeVisible();
+  await page.getByRole("button", { name: /仅看答错的/ }).click();
+  await expect(page.getByRole("button", { name: "查看全部题目" })).toBeVisible();
 
   // And keeps it all with an account.
   const name = newName();
@@ -53,15 +53,15 @@ test("someone new plays a run without an account, to the end, and then another",
   await page.getByLabel("用户名").fill(name);
   await page.getByLabel(/^密码/).fill("secret1");
   await page.locator("form").getByRole("button", { name: "注册" }).click();
-  await expect(page.getByText("注册好了")).toBeVisible();
-  await page.getByRole("button", { name: "改密码" }).click();
-  await page.getByLabel("现在的密码").fill("secret1");
+  await expect(page.getByText("注册成功")).toBeVisible();
+  await page.getByRole("button", { name: "修改密码" }).click();
+  await page.getByLabel("当前密码").fill("secret1");
   await page.getByLabel(/^新密码/).fill("secret2");
-  await page.getByRole("dialog").getByRole("button", { name: "改密码" }).click();
-  await expect(page.getByText("密码改好了")).toBeVisible();
-  await page.getByRole("button", { name: "改名字" }).click();
-  await page.getByLabel("用户名").fill(`${name}x`);
-  await page.getByRole("dialog").getByRole("button", { name: "改名字" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("密码已修改")).toBeVisible();
+  await page.getByRole("button", { name: "修改用户名" }).click();
+  await page.getByRole("textbox", { name: "用户名" }).fill(`${name}x`);
+  await page.getByRole("dialog").getByRole("button", { name: "保存" }).click();
   await expect(page.getByText(`${name}x`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "退出登录" }).click();
   await page.getByRole("button", { name: "退出", exact: true }).click();
@@ -69,7 +69,7 @@ test("someone new plays a run without an account, to the end, and then another",
   await page.getByLabel("用户名").fill(`${name}x`);
   await page.getByLabel(/^密码/).fill("wrong-one");
   await page.locator("form").getByRole("button", { name: "登录" }).click();
-  await expect(page.getByRole("alert")).toHaveText("用户名或密码不对");
+  await expect(page.getByRole("alert")).toHaveText("用户名或密码错误");
   await page.getByLabel(/^密码/).fill("secret2");
   await page.locator("form").getByRole("button", { name: "登录" }).click();
   await expect(page.getByRole("link", { name: /^继续闯塔/ })).toBeVisible();
@@ -82,14 +82,14 @@ test("the daily challenge, and the ranking", async ({ page }) => {
   await expect(page.getByText("每日挑战")).toBeVisible();
   for (let i = 0; i < 12; i++) {
     await answer(page, false);
-    const last = (await goOn(page).textContent())?.includes("看结算");
+    const last = (await goOn(page).textContent())?.includes("查看结算");
     await goOn(page).click();
     if (last) break;
   }
-  await page.getByRole("button", { name: "看排行榜" }).click();
+  await page.getByRole("button", { name: "查看排行榜" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: name })).toContainText("第 1 层");
   await page.getByRole("link", { name: "昨天" }).click();
-  await expect(page.getByText("昨天没有人挑战。")).toBeVisible();
+  await expect(page.getByText("昨天无人参加挑战。")).toBeVisible();
   // Once a day.
   await page.goto("/combat/daily");
   await expect(page).toHaveURL("/ranking");
@@ -117,7 +117,7 @@ test("reads the word out", async ({ page }) => {
   });
   await register(page);
   await pick(page, "cet4");
-  const say = page.getByRole("button", { name: /^读一遍 four/ });
+  const say = page.getByRole("button", { name: /^朗读 four/ });
   await say.click();
   await expect(page).toHaveTitle(/^“four/);
   // Which has nothing to do with the answer, nor with going on after it.
@@ -142,7 +142,7 @@ test("the blank that comes next is in sight, and the last one leads on to the bu
   });
   await pick(page, "cet4");
   for (const [i, word] of ["three", "one", "four", "two"].entries()) {
-    const blank = page.getByRole("button", { name: `第 ${i + 1} 个空` });
+    const blank = page.getByRole("button", { name: `第 ${i + 1} 个空格` });
     if (i > 0) await expect(blank).toBeInViewport({ ratio: 1 });
     await page.getByRole("button", { name: word, exact: true }).click();
   }
@@ -174,7 +174,7 @@ test("goes on from where another device got to", async ({ page }) => {
     await field.fill("没有");
     await field.press("Enter");
   }
-  await expect(page.getByText("这一局在别处已经往前走了")).toBeVisible();
+  await expect(page.getByText("本局已在其他设备上继续")).toBeVisible();
   await expect(page.getByText(`${run.hp}/100`)).toBeVisible();
   await answer(page, false);
   await expect(page.getByText(`${run.hp}/100`)).toBeHidden();
@@ -182,8 +182,8 @@ test("goes on from where another device got to", async ({ page }) => {
 
 test("at the end of the trial an account goes on with the same run", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "先玩一局" }).click();
-  await expect(page.getByRole("heading", { name: "先选一个要背的词库" })).toBeVisible();
+  await page.getByRole("button", { name: "开始试玩" }).click();
+  await expect(page.getByRole("heading", { name: "选择要学习的词库" })).toBeVisible();
   // As the server says it when someone has had their questions.
   await page.route("**/api/runs", async (route) => {
     const response = await route.fetch();
@@ -194,10 +194,10 @@ test("at the end of the trial an account goes on with the same run", async ({ pa
     await route.fulfill({ response, json: { ...run, stop: "trial", question: null } });
   });
   await pick(page, "cet4");
-  await expect(page.getByRole("heading", { name: /^试玩到这里/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^试玩题数已用完/ })).toBeVisible();
   await page.unroute("**/api/runs");
   await page.getByLabel("用户名").fill(newName());
   await page.getByLabel(/^密码/).fill("secret1");
-  await page.getByRole("button", { name: "接着爬" }).click();
+  await page.getByRole("button", { name: "注册并继续" }).click();
   await answer(page, true);
 });

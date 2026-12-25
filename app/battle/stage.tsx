@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
-import type { AnswerResult, AskedQuestion } from "../../shared/run.ts";
+import type { AnswerResult, AskedQuestion, Hint } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
 
 // What the three kinds of questions have in common.
@@ -9,6 +9,8 @@ export type Props<T extends AskedQuestion["type"]> = {
   // Being marked: nothing can be changed.
   busy: boolean;
   result: AnswerResult | null;
+  // What the mage has given away.
+  hint: Hint | null;
   // What comes up from below once it is answered.
   sheet: ReactNode;
   onAnswer: (answer: Answer) => void;

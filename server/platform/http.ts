@@ -18,7 +18,7 @@ const only = (guestsToo: boolean) =>
     const { asker } = c.var;
     if (!asker) throw new AppError(401, "signed_out", "请先登录");
     if (asker.username === null && !guestsToo) {
-      throw new AppError(403, "account_needed", "注册后才能用这个，进度都在");
+      throw new AppError(403, "account_needed", "此功能需要注册后使用，现有进度会保留");
     }
     c.set("viewer", asker);
     await next();
@@ -61,11 +61,8 @@ export function handleError(error: Error, c: Context) {
   }
   // Hono's own: a page of another site posting here, or a body that can't be read.
   if (error instanceof HTTPException) {
-    return c.json(
-      { error: { code: "invalid_request", message: "请求内容的格式不正确" } },
-      error.status,
-    );
+    return c.json({ error: { code: "invalid_request", message: "请求格式不正确" } }, error.status);
   }
   log("error", "Unhandled error", { error, method: c.req.method, path: c.req.path });
-  return c.json({ error: { code: "internal", message: "服务器出错了，稍后再试" } }, 500);
+  return c.json({ error: { code: "internal", message: "服务器出现错误，请稍后再试" } }, 500);
 }

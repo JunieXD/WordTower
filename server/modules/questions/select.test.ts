@@ -11,7 +11,7 @@ beforeAll(async () => {
   ({ id: library, words } = await addLibrary("cet4", wordsOf("four", 80)));
 });
 
-test("new words are asked about in stories, those that have stayed also as translations", async () => {
+test("new words are asked about in stories, those that have stayed also to be spelled or translated", async () => {
   const { id } = await player([library]);
   const [fresh, old] = [words[1], words[2]];
   if (!fresh || !old) throw new Error("Too few words");
@@ -22,10 +22,10 @@ test("new words are asked about in stories, those that have stayed also as trans
       const { type, word_id } = await db
         .selectFrom("question_words")
         .select(["type", "word_id"])
-        .where("question_id", "=", next ?? 0)
+        .where("question_id", "=", next?.id ?? 0)
         .executeTakeFirstOrThrow();
       if (type === "translation") expect(word_id).toBe(old.id);
-      seen.add(type);
+      seen.add(next?.spelling ? "spelling" : type);
     }
     return [...seen].sort();
   };
@@ -37,8 +37,8 @@ test("new words are asked about in stories, those that have stayed also as trans
       remembered(id, old.id, { stability: 9, due_at: new Date(Date.now() - 1000) }),
     ])
     .execute();
-  expect(await types(true)).toEqual(["context", "translation"]);
-  expect(await types(false)).toEqual(["context"]);
+  expect(await types(true)).toEqual(["context", "spelling", "translation"]);
+  expect(await types(false)).toEqual(["context", "spelling"]);
 });
 
 test("a word is first asked about in its most common meaning", async () => {
@@ -60,7 +60,7 @@ test("a word is first asked about in its most common meaning", async () => {
     again.add(other);
   }
   const next = () => db.transaction().execute((trx) => nextQuestion(trx, id, false));
-  for (let i = 0; i < 20; i++) expect(again.has((await next()) ?? 0)).toBe(false);
+  for (let i = 0; i < 20; i++) expect(again.has((await next())?.id ?? 0)).toBe(false);
 });
 
 test("of the words due the one nearest to being forgotten comes first, and none twice in a row", async () => {
@@ -91,7 +91,7 @@ test("of the words due the one nearest to being forgotten comes first, and none 
   const asked: string[] = [];
   for (let i = 0; i < 14; i++) {
     ({ run } = await ok(send(api, run.id, run.questionNo, solve(run.question, true))));
-    if (run.question?.type !== "context") break;
+    if (run.question?.type !== "context") throw new Error("Learned too long ago to be spelled");
     asked.push(run.question.word);
   }
   for (const [i, word] of asked.entries()) expect(asked.slice(i + 1, i + 4)).not.toContain(word);
@@ -118,7 +118,7 @@ test("new words are about as rare as someone can manage", async () => {
         .selectFrom("question_words as qw")
         .innerJoin("words as w", "w.id", "qw.word_id")
         .select("w.rank")
-        .where("qw.question_id", "=", next ?? 0)
+        .where("qw.question_id", "=", next?.id ?? 0)
         .executeTakeFirstOrThrow();
       ranks.push(word.rank ?? 0);
     }
@@ -141,7 +141,7 @@ test("four words at once come instead of new ones, so hardly while many wait", a
   const { id } = await player([mixed]);
   const clozes = async () => {
     let count = 0;
-    for (let i = 0; i < 150; i++) if ((await nextQuestion(db, id, false)) === cloze) count++;
+    for (let i = 0; i < 150; i++) if ((await nextQuestion(db, id, false))?.id === cloze) count++;
     return count;
   };
   const met = some.slice(0, 60).map((word) => remembered(id, word.id));
@@ -166,7 +166,7 @@ test("new words come from all of someone's libraries", async () => {
       .selectFrom("question_words as qw")
       .innerJoin("library_words as lw", "lw.word_id", "qw.word_id")
       .select("lw.library_id")
-      .where("qw.question_id", "=", next ?? 0)
+      .where("qw.question_id", "=", next?.id ?? 0)
       .executeTakeFirstOrThrow();
     from.add(library_id);
   }

@@ -10,14 +10,14 @@ import { WordRow } from "../components/word.tsx";
 import { signedIn } from "../session.ts";
 import type { Route } from "./+types/words.ts";
 
-export const meta: Route.MetaFunction = () => [{ title: `学过的词 - ${SITE}` }];
+export const meta: Route.MetaFunction = () => [{ title: `已学单词 - ${SITE}` }];
 
 type Standing = keyof MetWords["counts"];
 const PARTS: { only?: Standing; name: string; none: string }[] = [
-  { name: "全部", none: "闯塔时遇到的词都会记在这里。" },
-  { only: "due", name: "该复习", none: "该复习的都复习完了，去认识几个新词吧。" },
-  { only: "going", name: "在记", none: "没有正在记的词。" },
-  { only: "firm", name: "记牢了", none: "隔三周还忘不掉的词会到这里来。" },
+  { name: "全部", none: "闯塔时遇到的单词会记录在这里。" },
+  { only: "due", name: "待复习", none: "目前没有需要复习的单词。" },
+  { only: "going", name: "学习中", none: "目前没有学习中的单词。" },
+  { only: "firm", name: "已掌握", none: "复习间隔超过三周的单词会显示在这里。" },
 ];
 
 const partOf = (url: string) => {
@@ -39,7 +39,7 @@ export default function WordsPage({ loaderData: { only, met } }: Route.Component
   const counts = { due, going, firm, all: due + going + firm };
   return (
     <>
-      <PageTitle icon="book">学过的词</PageTitle>
+      <PageTitle icon="book">已学单词</PageTitle>
       <Panel className="p-0!">
         <nav aria-label="分类" className="grid grid-cols-4">
           {PARTS.map((part) => (
@@ -58,8 +58,8 @@ export default function WordsPage({ loaderData: { only, met } }: Route.Component
         </nav>
         {only === "due" && due > 0 && (
           <div className="flex items-center justify-between gap-4 border-b-[length:var(--u)] border-line p-5">
-            <p>闯塔时先考这些词。</p>
-            <ButtonLink to="/combat">去闯塔</ButtonLink>
+            <p>闯塔时会优先考查这些单词。</p>
+            <ButtonLink to="/combat">开始闯塔</ButtonLink>
           </div>
         )}
         <List key={only} only={only} first={met} />
@@ -101,7 +101,7 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
             word={word}
             stands={
               <p>
-                {word.lapses > 0 && `忘过 ${word.lapses} 次`}
+                {word.lapses > 0 && `遗忘 ${word.lapses} 次`}
                 {/* Where all of them are, there is no need to say so of each. */}
                 {only !== "due" && (
                   <>
@@ -119,7 +119,7 @@ function List({ only, first }: { only: Standing | undefined; first: MetWords }) 
       </ul>
       {more && (
         <Button look="plain" className="mt-3 w-full" busy={busy} onClick={() => void loadMore()}>
-          更多
+          加载更多
         </Button>
       )}
     </div>
@@ -143,7 +143,7 @@ function Met({ wordId }: { wordId: number }) {
     <article key={item.answeredAt} className="mb-4 border-l-[length:var(--u)] border-line pl-4">
       <p className="mb-2 iconed text-sm text-soft">
         <Verdict right={item.correct} />
-        {when(item.answeredAt)}，{item.correct ? "答对了" : "没答对"}
+        {when(item.answeredAt)}，{item.correct ? "回答正确" : "回答错误"}
       </p>
       <Detail item={item} />
     </article>
@@ -154,10 +154,10 @@ const DAY = 86_400_000;
 
 // When a word comes back.
 function backIn({ standing, dueAt }: MetWords["words"][number]) {
-  if (standing === "due") return "该复习了";
+  if (standing === "due") return "待复习";
   const days = (Date.parse(dueAt) - Date.now()) / DAY;
   // It waits until they learn from a library with it again.
-  if (days <= 0) return "没在背";
-  if (days < 1) return "一天内再来";
-  return days < 60 ? `${Math.round(days)} 天后再来` : `${Math.round(days / 30)} 个月后再来`;
+  if (days <= 0) return "未在学习";
+  if (days < 1) return "一天内复习";
+  return days < 60 ? `${Math.round(days)} 天后复习` : `${Math.round(days / 30)} 个月后复习`;
 }

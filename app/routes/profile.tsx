@@ -13,7 +13,8 @@ import { toast } from "../components/toast.tsx";
 import { Field, Meter, PageTitle, Panel, rowClass, RowText, Stat } from "../components/ui.tsx";
 import { currentMe, setMe } from "../session.ts";
 import { soundIsOn, turnSound } from "../sound.ts";
-import { Knight } from "../world/figure.tsx";
+import { HERO_SHEETS } from "../world/actor.ts";
+import { Standing } from "../world/figure.tsx";
 import { Hall } from "../world/hall.tsx";
 import type { Route } from "./+types/profile.ts";
 
@@ -36,7 +37,9 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
   async function leave() {
     const yes = await confirm({
       title: "退出登录？",
-      text: guest ? "你还没有注册，退出以后这里的进度就找不回来了。" : "下次用用户名和密码再登录。",
+      text: guest
+        ? "你尚未注册，退出后当前进度将无法找回。"
+        : "再次使用时，需要输入用户名和密码登录。",
       yes: "退出",
       danger: guest,
     });
@@ -52,38 +55,38 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
-      <PageTitle icon="helmet">我的</PageTitle>
+      <PageTitle icon="person">我的</PageTitle>
       <div className="grid gap-6">
         <Panel className="lined p-0!">
           <div className="flex items-center gap-5 p-5">
             <div className="frame shrink-0">
               <Hall className="size-[calc(44*var(--px))]">
-                <Knight ground={4} style={{ left: "44%" }} />
+                <Standing sheet={HERO_SHEETS[me.hero]} ground={4} style={{ left: "44%" }} />
               </Hall>
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg">{me.username ?? `游客 ${me.id}`}</p>
               <p className="mb-2 text-soft">{level} 级</p>
-              <Meter value={exp} max={need} label="这一级的经验" />
+              <Meter value={exp} max={need} label="当前等级的经验" />
               <p className="mt-2 text-sm text-soft">
-                再得 {need - exp} 经验到 {level + 1} 级
+                距离 {level + 1} 级还需 {need - exp} 经验
               </p>
             </div>
           </div>
           <dl className="grid grid-cols-2 gap-x-3 gap-y-5 p-5 sm:grid-cols-3">
-            <Stat icon="heart" name="血量">
+            <Stat icon="heart" name="生命值">
               {maxHp}
             </Stat>
-            <Stat icon="sword" name="攻击">
+            <Stat icon="sword" name="攻击力">
               {attack}
             </Stat>
             <Stat icon="bolt" name="暴击率">
               {crit}%
             </Stat>
-            <Stat icon="flag" name="最高层">
+            <Stat icon="flag" name="最高层数">
               {me.bestFloor}
             </Stat>
-            <Stat icon="book" name="学过的词">
+            <Stat icon="book" name="已学单词">
               {me.learned}
             </Stat>
             <Stat icon="coin" name="金币">
@@ -96,14 +99,14 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
           <Panel>
             <h2 className="mb-1 text-lg">注册</h2>
             <p className="mb-5 text-soft">
-              {me.left > 0 ? `不注册还能玩 ${me.left} 题。` : "试玩的题答完了。"}
-              注册后进度都在，能参加每日挑战、自建词库，换手机也能接着爬。
+              {me.left > 0 ? `试玩还可作答 ${me.left} 题。` : "试玩题数已用完。"}
+              注册后现有进度会保留，可以参加每日挑战、创建词库，并在其他设备上继续学习。
             </p>
             <Claim
               submit="注册"
               onDone={(after) => {
                 setHere(after);
-                toast("注册好了");
+                toast("注册成功");
               }}
             />
           </Panel>
@@ -111,7 +114,7 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
 
         <Panel className="lined p-0!">
           <Link to="/words" className={rowClass}>
-            <RowText icon="book">学过的词</RowText>
+            <RowText icon="book">已学单词</RowText>
           </Link>
           <Link to="/history" className={rowClass}>
             <RowText icon="scroll">历史记录</RowText>
@@ -127,18 +130,18 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
           >
             <Icon name={loud ? "sound" : "muted"} className="text-xl" />
             <span className="flex-1">音效</span>
-            <span className="text-soft">{loud ? "开着" : "关着"}</span>
+            <span className="text-soft">{loud ? "已开启" : "已关闭"}</span>
           </button>
           <button type="button" className={rowClass} onClick={() => setAsked("message")}>
-            <RowText icon="letter">提意见</RowText>
+            <RowText icon="letter">意见反馈</RowText>
           </button>
           {!guest && (
             <>
               <button type="button" className={rowClass} onClick={() => setAsked("name")}>
-                <RowText icon="pencil">改名字</RowText>
+                <RowText icon="pencil">修改用户名</RowText>
               </button>
               <button type="button" className={rowClass} onClick={() => setAsked("password")}>
-                <RowText icon="key">改密码</RowText>
+                <RowText icon="key">修改密码</RowText>
               </button>
             </>
           )}
@@ -162,8 +165,8 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
         <NewPassword username={me.username ?? ""} onClose={() => setAsked(null)} />
       )}
       {asked === "message" && (
-        <Message title="提意见" onClose={() => setAsked(null)}>
-          哪里不好用、想要什么，都可以写。想收到回复，就留个联系方式。
+        <Message title="意见反馈" onClose={() => setAsked(null)}>
+          欢迎提出问题或建议。如需回复，请留下联系方式。
         </Message>
       )}
     </>
@@ -182,13 +185,13 @@ function NewName({
   const [username, setUsername] = useState(before);
   async function change() {
     onDone(await ask(api.me.name.$put({ json: { username } })));
-    toast("改好了，以后用新名字登录");
+    toast("修改成功，请使用新用户名登录");
     onClose();
   }
   return (
     <FormDialog
-      title="改名字"
-      submit="改名字"
+      title="修改用户名"
+      submit="保存"
       ready={username.trim() !== "" && username.trim() !== before}
       send={change}
       onClose={onClose}
@@ -200,7 +203,7 @@ function NewName({
         spellCheck={false}
         required
         maxLength={20}
-        hint="2 到 20 个字，会显示在排行榜上"
+        hint="2 到 20 个字符，将显示在排行榜中"
         value={username}
         onChange={(event) => setUsername(event.target.value)}
       />
@@ -213,15 +216,15 @@ function NewPassword({ username, onClose }: { username: string; onClose: () => v
   const [next, setNext] = useState("");
   async function change() {
     await ask(api.me.password.$post({ json: { now, next } }));
-    toast("密码改好了，别的设备要重新登录");
+    toast("密码已修改，其他设备需要重新登录");
     onClose();
   }
   return (
-    <FormDialog title="改密码" submit="改密码" ready send={change} onClose={onClose}>
+    <FormDialog title="修改密码" submit="保存" ready send={change} onClose={onClose}>
       {/* So that the browser knows whose password it is to keep. */}
       <input type="text" autoComplete="username" value={username} readOnly hidden />
       <Field
-        label="现在的密码"
+        label="当前密码"
         type="password"
         autoComplete="current-password"
         required

@@ -1,18 +1,20 @@
-import { type Selectable, sql } from "kysely";
+import { sql } from "kysely";
 import { DatabaseError } from "pg";
 import { z } from "zod";
-import type { Runs } from "../../../db/types.ts";
 import {
-  EVEN,
+  coinsOf,
   EXP,
   FEWEST_WORDS,
-  fighterOf,
-  NO_LUCK,
+  heroOf,
+  limitOf,
+  maxHpOf,
   resolve,
   startOf,
 } from "../../../shared/battle.ts";
+import { HERO_IDS } from "../../../shared/cast.ts";
 import { dayOf } from "../../../shared/day.ts";
 import { LEVEL_COINS, levelOf } from "../../../shared/level.ts";
+import { timeFor, timeLeft } from "../../../shared/pace.ts";
 import { type AnswerResult, type RunView, solutionOf } from "../../../shared/run.ts";
 import { type Answer, BattleEvent, Given } from "../../../shared/schemas.ts";
 import { db, type Executor } from "../../platform/db.ts";
@@ -20,19 +22,36 @@ import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
 import { LlmError } from "../../platform/llm.ts";
 import { log } from "../../platform/log.ts";
+import * as goals from "../goals/service.ts";
 import { mayTranslate, stopFor, stopped } from "../limits/service.ts";
 import { moveReach, remember } from "../memory/service.ts";
 import { dailyQuestion, metQuestion, nextQuestion } from "../questions/select.ts";
+import {
+  beat,
+  columnsOf,
+  type Facts,
+  factsOf,
+  fighterIn,
+  luckIn,
+  meet,
+  type Run,
+  stateOf,
+} from "./fight.ts";
 import { judgeOnce } from "./judge.ts";
-import { asked, questionById } from "./question.ts";
-
-type Run = Selectable<Runs>;
+import { asked, hintFor, type Kept, kindOf, questionById, textOf } from "./question.ts";
 
 // How strong someone is, and how much they have learned.
-const strengthOf = (executor: Executor, userId: number) =>
+export const strengthOf = (executor: Executor, userId: number) =>
   executor
     .selectFrom("users")
-    .select(["exp", "hp_level as hp", "attack_level as attack", "crit_level as crit"])
+    .select([
+      "exp",
+      "coins",
+      "hero",
+      "hp_level as hp",
+      "attack_level as attack",
+      "crit_level as crit",
+    ])
     .where("id", "=", userId);
 
 async function isRecord({ id, user_id, floor }: Run) {
@@ -42,7 +61,11 @@ async function isRecord({ id, user_id, floor }: Run) {
   return floor > 1 && rows[0]?.beaten === false;
 }
 
-async function viewOf(run: Run, viewer: Viewer): Promise<RunView> {
+// How long there is for the question a run is at.
+const limitFor = (run: Run, question: Kept, { fresh }: Facts) =>
+  limitOf(stateOf(run), timeFor(kindOf(question, run.spelling), textOf(question), fresh));
+
+export async function viewOf(run: Run, viewer: Viewer): Promise<RunView> {
   const daily = run.day !== null;
   const ended = run.ended_at !== null;
   const stop = ended ? null : await stopFor(viewer);
@@ -51,24 +74,32 @@ async function viewOf(run: Run, viewer: Viewer): Promise<RunView> {
     ended || stop ? null : questionById(db, run.question_id),
     ended && !daily && isRecord(run),
   ]);
-  const { maxHp, attack } = daily ? EVEN : fighterOf(strength);
+  const { floor, hp, enemyHp, enemyMaxHp, enemyAttack, ...fight } = stateOf(run);
+  const fighter = fighterIn(run.day, strength);
+  const facts = question && (await factsOf(db, viewer.id, run.day, question));
   return {
     id: run.id,
     day: run.day,
-    floor: run.floor,
-    hp: run.hp,
-    maxHp,
-    attack,
-    enemyHp: run.enemy_hp,
-    enemyMaxHp: run.enemy_max_hp,
-    enemyAttack: run.enemy_attack,
+    floor,
+    hp,
+    maxHp: maxHpOf(fighter, fight),
+    attack: fighter.attack,
+    fight,
+    enemyHp,
+    enemyMaxHp,
+    enemyAttack,
     questionNo: run.question_no,
     exp: run.exp,
     coins: run.coins,
+    purse: strength.coins,
     ended,
     record,
     stop,
-    question: question && asked(question),
+    question: question && asked(question, run.spelling),
+    limit: question && facts && limitFor(run, question, facts),
+    fresh: facts?.fresh ?? false,
+    revenge: facts?.revenge ?? false,
+    hint: question && fight.hero === "mage" && fight.skill ? hintFor(question, run.spelling) : null,
   };
 }
 
@@ -103,12 +134,12 @@ async function assertWords(userId: number) {
         -- A library has a word once, and nobody learns from 60 of them: that many rows tell.
         LIMIT ${60 * FEWEST_WORDS}) s) AS askable`.execute(db);
   const { chosen, askable } = rows[0] ?? { chosen: 0, askable: 0 };
-  if (chosen === 0) throw new AppError(409, "nothing_selected", "先选一个要背的词库");
+  if (chosen === 0) throw new AppError(409, "nothing_selected", "请先选择要学习的词库");
   if (askable < FEWEST_WORDS) {
     throw new AppError(
       409,
       "too_few_words",
-      `选中的词库里有题的词只有 ${askable} 个，至少要 ${FEWEST_WORDS} 个。再加一些词，或者加选一个内置词库`,
+      `所选词库中可出题的单词只有 ${askable} 个，至少需要 ${FEWEST_WORDS} 个。请添加单词，或再选择一个内置词库`,
     );
   }
 }
@@ -117,11 +148,11 @@ async function assertWords(userId: number) {
 export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
   const { id: userId } = viewer;
   if (daily && viewer.username === null) {
-    throw new AppError(403, "account_needed", "注册后就能参加每日挑战，进度都在");
+    throw new AppError(403, "account_needed", "注册后即可参加每日挑战，现有进度会保留");
   }
   const day = daily ? dayOf(new Date()) : null;
   const open = await openRun(userId, day);
-  if (open?.ended_at) throw new AppError(409, "day_done", "今天的每日挑战已经结束，明天再来");
+  if (open?.ended_at) throw new AppError(409, "day_done", "今天的每日挑战已经结束，请明天再来");
   if (open) return viewOf(open, viewer);
 
   const stop = await stopFor(viewer);
@@ -133,19 +164,23 @@ export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
     const run = await db.transaction().execute(async (trx) => {
       // Health that is bought meanwhile (auth/profile.ts) waits, and is added to this run.
       const strength = await strengthOf(trx, userId).forUpdate().executeTakeFirstOrThrow();
-      const start = daily ? startOf(EVEN, NO_LUCK) : startOf(fighterOf(strength), Math.random);
-      const question_id = await questionFor(trx, userId, day, 1, 1, translate);
-      if (question_id === null) throw new Error("There are words but no question");
+      const hero = HERO_IDS.find((id) => id === strength.hero) ?? "knight";
+      const start = startOf(
+        day === null ? hero : heroOf(day),
+        fighterIn(day, strength),
+        luckIn(day),
+      );
+      const question = await questionFor(trx, userId, day, 1, 1, translate);
+      if (question === null) throw new Error("There are words but no question");
+      await meet(trx, userId, start.enemy);
       return trx
         .insertInto("runs")
         .values({
           user_id: userId,
           day,
-          question_id,
-          hp: start.hp,
-          enemy_hp: start.enemyHp,
-          enemy_max_hp: start.enemyMaxHp,
-          enemy_attack: start.enemyAttack,
+          question_id: question.id,
+          spelling: question.spelling,
+          ...columnsOf(start),
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -161,7 +196,7 @@ export async function enter(viewer: Viewer, daily: boolean): Promise<RunView> {
   }
 }
 
-async function ownRun(executor: Executor, userId: number, runId: number, lock = false) {
+export async function ownRun(executor: Executor, userId: number, runId: number, lock = false) {
   const run = await executor
     .selectFrom("runs")
     .selectAll()
@@ -169,7 +204,7 @@ async function ownRun(executor: Executor, userId: number, runId: number, lock = 
     .where("user_id", "=", userId)
     .$if(lock, (qb) => qb.forUpdate())
     .executeTakeFirst();
-  if (!run) throw new AppError(404, "not_found", "没有这一局");
+  if (!run) throw new AppError(404, "not_found", "未找到该局记录");
   return run;
 }
 
@@ -181,7 +216,8 @@ async function sameAgain(run: Run, no: number, viewer: Viewer): Promise<AnswerRe
     .where("run_id", "=", run.id)
     .where("no", "=", no)
     .executeTakeFirst();
-  if (!before) throw new AppError(409, "question_changed", "这道题在别处答过了，接着往下答");
+  if (!before)
+    throw new AppError(409, "question_changed", "此题已在其他设备上作答，请从当前进度继续");
   const [question, view] = await Promise.all([
     questionById(db, before.question_id),
     viewOf(run, viewer),
@@ -203,13 +239,13 @@ async function askOther(run: Run): Promise<never> {
   if (other !== null) {
     await db
       .updateTable("runs")
-      .set({ question_id: other })
+      .set({ question_id: other.id, spelling: other.spelling })
       .where("id", "=", run.id)
       .where("question_no", "=", run.question_no)
       .where("question_id", "=", run.question_id)
       .execute();
   }
-  throw new AppError(503, "question_replaced", "批改的老师忙不过来，这题不算，换一道");
+  throw new AppError(503, "question_replaced", "批改服务繁忙，本题不计入成绩，已更换题目");
 }
 
 // Answers question `no` of the run, `ms` after seeing it.
@@ -225,17 +261,20 @@ export async function answer(
   const daily = before.day !== null;
   if (before.ended_at || before.question_no !== no) return sameAgain(before, no, viewer);
   if (daily && before.day !== dayOf(new Date())) {
-    throw new AppError(409, "day_over", "早上 6 点换题了，这是今天的挑战");
+    throw new AppError(409, "day_over", "每日挑战已在早上 6 点更新，请参加今天的挑战");
   }
   const stop = await stopFor(viewer);
   if (stop) throw stopped(stop);
 
   const question = await questionById(db, before.question_id);
+  const facts = await factsOf(db, userId, before.day, question);
+  const { hero, skill } = stateOf(before);
   // Outside the transaction: marking a translation asks the model.
   const verdict = await judgeOnce(
     `${runId} ${no} ${question.id}`,
     viewer,
     question,
+    { spelling: before.spelling, hinted: hero === "mage" && skill },
     given,
     ms,
   ).catch((error: unknown) => {
@@ -254,23 +293,38 @@ export async function answer(
     // Answered in another tab in the meantime, or given another question.
     if (run.ended_at || run.question_no !== no || run.question_id !== question.id) return null;
 
-    const { after, events } = resolve(
+    const kind = kindOf(question, run.spelling);
+    const state = stateOf(run);
+    const { after, events: fought } = resolve(
+      state,
       {
-        floor: run.floor,
-        hp: run.hp,
-        enemyHp: run.enemy_hp,
-        enemyMaxHp: run.enemy_max_hp,
-        enemyAttack: run.enemy_attack,
+        correct: verdict.correct,
+        kind,
+        left: timeLeft(limitFor(run, question, facts), ms),
+        ...facts,
+        purse: Math.max(0, Math.min(run.coins, strength.coins)),
       },
-      verdict.correct,
-      daily ? EVEN : fighterOf(strength),
-      daily ? NO_LUCK : Math.random,
+      fighterIn(run.day, strength),
+      luckIn(run.day),
     );
-    const exp = verdict.correct ? EXP[question.type] : 0;
+    const events = await beat(trx, userId, state.enemy, fought);
+    if (after.floor > run.floor) await meet(trx, userId, after.enemy);
+
+    const fresh = await remember(trx, userId, verdict.recalls, now);
+    const isNew = (wordId: number) => fresh.some((recall) => recall.wordId === wordId);
+    events.push(
+      ...(await goals.count(trx, userId, {
+        correct: verdict.correct ? 1 : 0,
+        reviewed: verdict.recalls.filter(({ wordId, how }) => how !== "wrong" && !isNew(wordId))
+          .length,
+        combo: after.combo,
+      })),
+    );
+    const exp = verdict.correct ? EXP[kind] : 0;
     const { level } = levelOf(strength.exp + exp);
     if (level > levelOf(strength.exp).level)
       events.push({ type: "level_up", level, coins: LEVEL_COINS });
-    const coins = events.reduce((sum, event) => sum + ("coins" in event ? event.coins : 0), 0);
+    const coins = coinsOf(events);
     await trx
       .updateTable("users")
       .set((eb) => ({
@@ -297,7 +351,6 @@ export async function answer(
         answered_at: now,
       })
       .execute();
-    const fresh = await remember(trx, userId, verdict.recalls, now);
     // The daily challenge picks words of its own, and a cloze gets two wrong by mixing them up.
     if (!daily && question.type === "context")
       for (const { how } of fresh) await moveReach(trx, userId, how);
@@ -306,20 +359,18 @@ export async function answer(
     const ended = after.hp === 0;
     const floorNo = climbed ? 1 : run.floor_question_no + 1;
     // A run goes on whatever happens to its libraries, with the same question if need be.
+    const same = { id: question.id, spelling: run.spelling };
     const next = ended
-      ? question.id
+      ? same
       : ((await questionFor(trx, userId, run.day, after.floor, floorNo, translate)) ??
         (await metQuestion(trx, userId)) ??
-        question.id);
+        same);
     const updated = await trx
       .updateTable("runs")
       .set({
-        floor: after.floor,
-        hp: after.hp,
-        enemy_hp: after.enemyHp,
-        enemy_max_hp: after.enemyMaxHp,
-        enemy_attack: after.enemyAttack,
-        question_id: next,
+        ...columnsOf(after),
+        question_id: next.id,
+        spelling: next.spelling,
         question_no: no + 1,
         floor_question_no: floorNo,
         exp: run.exp + exp,

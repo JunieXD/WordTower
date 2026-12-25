@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useRevalidator } from "react-router";
-import { canAfford } from "../../shared/battle.ts";
+import { canAfford, REVENGE } from "../../shared/battle.ts";
 import { DAILY_QUESTIONS, type Stop } from "../../shared/limits.ts";
 import { markedWords } from "../../shared/question.ts";
 import type { RunView } from "../../shared/run.ts";
@@ -13,18 +13,7 @@ import { Say } from "../components/say.tsx";
 import { Button, ButtonLink, Panel } from "../components/ui.tsx";
 import { sensesOf } from "../components/word.tsx";
 import { refreshMe } from "../session.ts";
-
-// What is below the fight when nothing is asked: a run is over, or has to wait.
-
-function Below({ children }: { children: ReactNode }) {
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div className="rise mx-auto grid max-w-3xl gap-6 px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6">
-        {children}
-      </div>
-    </div>
-  );
-}
+import { Below } from "./below.tsx";
 
 // In the middle of a run, when someone has had all they can for now. It waits for them.
 export function Stopped({ run, stop }: { run: RunView; stop: Stop }) {
@@ -33,9 +22,9 @@ export function Stopped({ run, stop }: { run: RunView; stop: Stop }) {
     return (
       <Below>
         <Panel>
-          <h2 className="mb-2 text-xl">今天答了 {DAILY_QUESTIONS} 题</h2>
-          <p className="mb-5">歇一歇，记过的东西睡一觉更牢。明天早上 6 点从这里接着爬。</p>
-          <ButtonLink to="/home">回主页</ButtonLink>
+          <h2 className="mb-2 text-xl">今天已答满 {DAILY_QUESTIONS} 题</h2>
+          <p className="mb-5">适当休息有助于巩固记忆。明天早上 6 点后，可以从当前进度继续。</p>
+          <ButtonLink to="/home">返回主页</ButtonLink>
         </Panel>
       </Below>
     );
@@ -43,11 +32,11 @@ export function Stopped({ run, stop }: { run: RunView; stop: Stop }) {
   return (
     <Below>
       <Panel>
-        <h2 className="mb-2 text-xl">试玩到这里</h2>
+        <h2 className="mb-2 text-xl">试玩题数已用完</h2>
         <p className="mb-5">
-          你爬到了第 {run.floor} 层。注册后从这里接着爬，学过的词、金币和等级都留着。
+          目前位于第 {run.floor} 层。注册后可以从这里继续，已学单词、金币和等级均会保留。
         </p>
-        <Claim submit="接着爬" onDone={() => void revalidate()} />
+        <Claim submit="注册并继续" onDone={() => void revalidate()} />
       </Panel>
     </Below>
   );
@@ -107,7 +96,7 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
   return (
     <Below>
       <Panel className="grid justify-items-center gap-3 text-center">
-        <p className="text-soft">{daily ? "今天的挑战到这里" : "这一局到这里"}</p>
+        <p className="text-soft">{daily ? "今日挑战结束" : "本局结束"}</p>
         <p className="text-3xl">第 {run.floor} 层</p>
         {run.record && (
           <p className="iconed text-gold">
@@ -122,29 +111,29 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
         {daily ? (
           <Button size="lg" onClick={() => void navigate("/ranking")}>
             <Icon name="trophy" />
-            看排行榜
+            查看排行榜
           </Button>
         ) : (
           <Button size="lg" busy={state === "loading"} onClick={() => void revalidate()}>
-            再来一局
+            再次挑战
           </Button>
         )}
         {me && canAfford(me.levels, me.coins) && (
           <Button size="lg" look="plain" onClick={() => void navigate("/upgrade")}>
             <Icon name="hammer" />
-            去强化
+            提升能力
           </Button>
         )}
         <Button size="lg" look="plain" onClick={() => void navigate("/home")}>
-          回主页
+          返回主页
         </Button>
       </div>
       {missed.length > 0 && (
         <Panel>
           <div className="mb-2 flex items-baseline justify-between gap-3">
-            <h2 className="text-lg">答错的词</h2>
+            <h2 className="text-lg">答错的单词</h2>
             <Link to={`/history/${run.id}`} className="linked p-1">
-              看每一题
+              查看全部题目
             </Link>
           </div>
           <dl className="lined">
@@ -158,7 +147,9 @@ export function Ending({ run, summary }: { run: RunView; summary: Summary | null
               </div>
             ))}
           </dl>
-          <p className="mt-3 text-sm text-soft">它们很快会再出现，直到你记住。</p>
+          <p className="mt-3 text-sm text-soft">
+            这些单词会优先安排复习。再次遇到时答对，伤害提高 {REVENGE}%。
+          </p>
         </Panel>
       )}
     </Below>

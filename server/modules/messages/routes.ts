@@ -9,7 +9,7 @@ const DAY = 24 * 3_600_000;
 // What people want to tell whoever runs the site, signed in or not.
 export const messageRoutes = new Hono<Env>().post(
   "/",
-  body(z.object({ text: z.string().trim().min(1, "写点什么吧").max(500, "最多 500 个字") })),
+  body(z.object({ text: z.string().trim().min(1, "请填写内容").max(500, "最多 500 个字") })),
   async (c) => {
     const { asker } = c.var;
     // An address may be shared by a school.

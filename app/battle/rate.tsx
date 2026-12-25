@@ -25,7 +25,7 @@ export function Rate({ questionId, before = 0 }: { questionId: number; before?: 
           onDone={(rating) => {
             setGiven(rating);
             setOpen(false);
-            toast("收到，谢谢你");
+            toast("已提交，感谢反馈");
           }}
         />
       )}
@@ -60,14 +60,14 @@ function Form({
 
   return (
     <FormDialog
-      title="这道题怎么样？"
+      title="评价题目"
       submit="提交"
       ready={rating > 0 || wrong !== ""}
       send={send}
       onClose={onClose}
     >
       <fieldset className="flex gap-2">
-        <legend className="sr-only">打几颗星</legend>
+        <legend className="sr-only">评分</legend>
         {[1, 2, 3, 4, 5].map((stars) => (
           <button
             key={stars}
@@ -82,11 +82,11 @@ function Form({
         ))}
       </fieldset>
       <TextArea
-        label="题目有错的话，说说错在哪"
+        label="如题目有误，请说明问题"
         rows={3}
         value={report}
         maxLength={300}
-        placeholder="比如：有两个选项都说得通"
+        placeholder="例如：有两个选项都符合题意"
         onChange={(event) => setReport(event.target.value)}
       />
     </FormDialog>

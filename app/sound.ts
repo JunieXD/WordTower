@@ -39,6 +39,13 @@ const SOUNDS = {
     { wave: "sawtooth", from: 200, to: 70, at: 0, lasts: 0.2, loud: 0.22 },
     { wave: "noise", from: 900, to: 200, at: 0, lasts: 0.14, loud: 0.4 },
   ],
+  harm: [
+    { wave: "noise", from: 700, to: 150, at: 0, lasts: 0.25, loud: 0.3 },
+    { wave: "triangle", from: 260, to: 90, at: 0, lasts: 0.25, loud: 0.3 },
+  ],
+  skill: tune("square", [392, 587, 784], 0.05, 0.12),
+  heal: tune("triangle", [523, 784], 0.08, 0.3),
+  guard: tune("sawtooth", [131, 123, 131, 98], 0.12, 0.14),
   coin: tune("square", [880, 1175], 0.07, 0.12),
   climb: tune("square", [262, 330, 392, 523, 659], 0.09, 0.12),
   level: tune("square", [523, 659, 784, 1047], 0.08, 0.12),

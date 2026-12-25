@@ -49,12 +49,12 @@ export default function Landing() {
             {SITE}
           </h1>
           <p className="edged mt-6 max-w-[17em] text-lg">
-            在小故事里认单词，答对了打怪，答错了挨打。忘掉的词会自己回来找你。
+            在故事中学习英语单词，答题击败怪物，逐层登塔。
           </p>
           <div className="mt-8 grid max-w-64 gap-5">
             <Button size="lg" busy={busy} onClick={() => void start()}>
               <Icon name="sword" />
-              先玩一局
+              开始试玩
             </Button>
             <ButtonLink to="/login" size="lg" look="plain">
               登录或注册

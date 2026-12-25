@@ -57,7 +57,7 @@ function openAgain() {
         location.reload();
       } else {
         document.body.style.padding = "3rem 1.5rem";
-        document.body.textContent = "页面没有打开。检查一下网络，再刷新试试。";
+        document.body.textContent = "页面加载失败，请检查网络后刷新重试。";
       }
     },
     1000 * (times + 1),

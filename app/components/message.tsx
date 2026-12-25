@@ -18,7 +18,7 @@ export function Message({
 
   async function send() {
     await ask(api.messages.$post({ json: { text } }));
-    toast("收到，谢谢你");
+    toast("已提交，感谢反馈");
     onClose();
   }
 

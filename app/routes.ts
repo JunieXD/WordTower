@@ -9,6 +9,8 @@ export default [
     route("library/:id", "routes/library.tsx"),
     route("words", "routes/words.tsx"),
     route("upgrade", "routes/upgrade.tsx"),
+    route("monsters", "routes/monsters.tsx"),
+    route("guide", "routes/guide.tsx"),
     route("ranking", "routes/ranking.tsx"),
     route("profile", "routes/profile.tsx"),
     route("history", "routes/history.tsx"),

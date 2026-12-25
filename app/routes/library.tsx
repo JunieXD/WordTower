@@ -53,7 +53,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
       }),
     );
     setSaved(true);
-    toast("保存好了");
+    toast("已保存");
   });
   // Leaves once the page knows there is nothing to lose any more.
   useEffect(() => {
@@ -63,7 +63,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
   async function remove() {
     const yes = await confirm({
       title: `删除“${library.name}”？`,
-      text: "词库和里面的词都会删除，不能恢复。学过的进度还在。",
+      text: "词库及其中的单词将被删除，且无法恢复。已学单词的进度会保留。",
       yes: "删除",
       danger: true,
     });
@@ -71,7 +71,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
     try {
       await ask(api.libraries[":id"].$delete({ param: { id: String(library.id) } }));
       setSaved(true);
-      toast("删除了");
+      toast("已删除");
     } catch (error) {
       toast(messageOf(error), "bad");
     }
@@ -93,7 +93,7 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
       <fieldset disabled={busy} className="grid gap-6">
         <Panel>
           <Field
-            label="名字"
+            label="名称"
             value={name}
             maxLength={30}
             onChange={(event) => setName(event.target.value)}
@@ -114,15 +114,15 @@ export default function EditLibrary({ loaderData: library }: Route.ComponentProp
             disabled={name.trim() === "" || recognizing}
             onClick={() => void save()}
           >
-            保存，共 {words.length} 个词
+            保存（共 {words.length} 个单词）
           </Button>
         </BottomBar>
       )}
       {asking}
       {blocker.state === "blocked" && (
         <Confirm
-          title="还没有保存"
-          text="离开的话，刚才的改动就没有了。"
+          title="尚未保存"
+          text="离开后，未保存的修改将会丢失。"
           yes="离开"
           danger
           onAnswer={(yes) => (yes ? blocker.proceed() : blocker.reset())}

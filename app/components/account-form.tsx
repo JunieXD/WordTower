@@ -39,7 +39,7 @@ export function AccountForm({
         maxLength={fresh ? 20 : 100}
         value={username}
         onChange={(event) => setUsername(event.target.value)}
-        {...(fresh && { hint: "2 到 20 个字，会显示在排行榜上" })}
+        {...(fresh && { hint: "2 到 20 个字符，将显示在排行榜中" })}
       />
       <Field
         label="密码"
@@ -51,7 +51,7 @@ export function AccountForm({
         maxLength={100}
         value={password}
         onChange={(event) => setPassword(event.target.value)}
-        {...(fresh && { hint: "至少 6 位。请记好，忘了只能找人工换" })}
+        {...(fresh && { hint: "至少 6 位。请妥善保管，忘记后需要联系人工重置" })}
       />
       <label className="flex cursor-pointer items-center gap-3 text-soft">
         <input
@@ -89,7 +89,7 @@ export function Claim({ submit, onDone }: { submit: string; onDone: (me: Me) => 
         }}
       />
       <p className="mt-5 text-soft">
-        已经有账号？
+        已有账号？
         <Link to="/login" className="linked p-1">
           登录
         </Link>

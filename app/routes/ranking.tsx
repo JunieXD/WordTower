@@ -1,9 +1,11 @@
 import { Link } from "react-router";
+import { heroOf } from "../../shared/battle.ts";
 import { SITE } from "../../shared/site.ts";
 import { api, ask, type Daily } from "../api.ts";
 import { ButtonLink, PageTitle, Panel } from "../components/ui.tsx";
 import { isGuest, signedIn } from "../session.ts";
-import { Knight, px } from "../world/figure.tsx";
+import { HERO_SHEETS } from "../world/actor.ts";
+import { px, Standing } from "../world/figure.tsx";
 import { Hall } from "../world/hall.tsx";
 import type { Route } from "./+types/ranking.ts";
 
@@ -35,7 +37,7 @@ export default function Ranking({ loaderData: { which, daily } }: Route.Componen
   return (
     <>
       <PageTitle icon="trophy">
-        {month} 月 {date} 日的排行榜
+        {month} 月 {date} 日排行榜
       </PageTitle>
       <Panel className="p-0!">
         <Hall className="h-[calc(98*var(--px))]">
@@ -54,12 +56,17 @@ export default function Ranking({ loaderData: { which, daily } }: Route.Componen
                 {height > 12 && rank}
               </div>
               {rank <= ranking.length && (
-                <Knight ground={17 + height} style={{ left: `calc(50% + ${px(x)})` }} />
+                <Standing
+                  key={day}
+                  sheet={HERO_SHEETS[heroOf(day)]}
+                  ground={17 + height}
+                  style={{ left: `calc(50% + ${px(x)})` }}
+                />
               )}
             </div>
           ))}
         </Hall>
-        <nav aria-label="哪一天" className="grid grid-cols-2">
+        <nav aria-label="日期" className="grid grid-cols-2">
           {DAYS.map(({ which: other, to, name }) => (
             <Link
               key={other}
@@ -74,13 +81,13 @@ export default function Ranking({ loaderData: { which, daily } }: Route.Componen
           ))}
         </nav>
         {which === "yesterday" && ranking.length === 0 && (
-          <p className="p-5 text-soft">昨天没有人挑战。</p>
+          <p className="p-5 text-soft">昨天无人参加挑战。</p>
         )}
         {which === "today" && mine === null && (
           <div className="flex flex-wrap items-center justify-between gap-4 border-b-[length:var(--u)] border-line p-5">
-            <p>{ranking.length === 0 ? "今天还没有人挑战，来拿第一。" : "你今天还没有挑战。"}</p>
+            <p>{ranking.length === 0 ? "今天暂无人参加挑战。" : "你今天尚未参加挑战。"}</p>
             {isGuest() ? (
-              <ButtonLink to="/profile">注册后参加</ButtonLink>
+              <ButtonLink to="/profile">注册并参加</ButtonLink>
             ) : (
               <ButtonLink to="/combat/daily">开始挑战</ButtonLink>
             )}
@@ -101,8 +108,8 @@ export default function Ranking({ loaderData: { which, daily } }: Route.Componen
         </ol>
       </Panel>
       <p className="mt-5 text-soft">
-        爬得高的在前；一样高的，看谁把那层的怪打得更惨，再看谁用的题少。每天早上 6
-        点换题，重新排名。
+        按到达的层数排名；层数相同时，依次比较对当前怪物造成的伤害和所用题数。每天早上 6
+        点更新题目和排名。
       </p>
     </>
   );
@@ -128,10 +135,10 @@ function Row({ entry }: { entry: Entry }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span className="truncate">{entry.name}</span>
-          {entry.mine && <span className="text-sm text-link">我</span>}
+          {entry.mine && <span className="text-sm text-link">本人</span>}
         </span>
         <span className="block text-sm text-soft">
-          {time} 到达{!entry.ended && "，还在爬"}
+          {time} 到达{!entry.ended && "，进行中"}
         </span>
       </span>
       <span className="shrink-0 text-lg">第 {entry.floor} 层</span>

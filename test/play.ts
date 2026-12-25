@@ -1,7 +1,7 @@
 import { ok } from "./client.ts";
 import type { player } from "./fixtures.ts";
 import type { AskedQuestion } from "../shared/run.ts";
-import type { Answer } from "../shared/schemas.ts";
+import type { Answer, Fight } from "../shared/schemas.ts";
 import { db } from "../server/platform/db.ts";
 
 // Playing, as the pages do it.
@@ -18,13 +18,30 @@ export const send = (api: Api, runId: number, no: number, answer: Answer, ms?: n
 
 // The right answer to one of the made-up words, or a wrong one.
 export function solve(question: AskedQuestion | null, right: boolean): Answer {
+  // "这里有一个tagabab。"
+  if (question?.type === "spelling") {
+    const word = /[a-z]+/.exec(question.zh)?.[0] ?? "";
+    return { type: "spelling", text: right ? word : "wrong" };
+  }
   if (question?.type !== "context") throw new Error("Not a question these tests answer");
   return { type: "context", choice: `${question.word}${right ? "是" : "甲"}` };
 }
 
 // Asks this question next in a run.
-export const put = (runId: number, questionId: number) =>
-  db.updateTable("runs").set({ question_id: questionId }).where("id", "=", runId).execute();
+export const put = (runId: number, questionId: number, spelling = false) =>
+  db
+    .updateTable("runs")
+    .set({ question_id: questionId, spelling })
+    .where("id", "=", runId)
+    .execute();
+
+// Has the fight of a run stand so.
+export const stage = (runId: number, fight: Partial<Fight>, columns: object = {}) =>
+  db
+    .updateTable("runs")
+    .set({ fight: JSON.stringify(fight), ...columns })
+    .where("id", "=", runId)
+    .execute();
 
 export const questionOf = async (type: string, wordId = 0) =>
   (

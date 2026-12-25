@@ -102,6 +102,7 @@ export interface Runs {
   enemy_hp: number;
   enemy_max_hp: number;
   exp: Generated<number>;
+  fight: Generated<Json>;
   floor: Generated<number>;
   floor_question_no: Generated<number>;
   hp: number;
@@ -109,6 +110,7 @@ export interface Runs {
   question_id: number;
   question_no: Generated<number>;
   reached_at: Generated<Timestamp>;
+  spelling: Generated<boolean>;
   started_at: Generated<Timestamp>;
   user_id: number;
 }
@@ -120,9 +122,29 @@ export interface Sessions {
   user_id: number;
 }
 
+export interface UserDays {
+  combo: Generated<number>;
+  correct: Generated<number>;
+  day: string;
+  reviewed: Generated<number>;
+  user_id: number;
+}
+
+export interface UserHeroes {
+  bought_at: Generated<Timestamp>;
+  hero: string;
+  user_id: number;
+}
+
 export interface UserLibraries {
   library_id: number;
   position: number;
+  user_id: number;
+}
+
+export interface UserMonsters {
+  beaten: Generated<number>;
+  monster: string;
   user_id: number;
 }
 
@@ -133,6 +155,7 @@ export interface Users {
   created_at: Generated<Timestamp>;
   crit_level: Generated<number>;
   exp: Generated<number>;
+  hero: Generated<string>;
   hp_level: Generated<number>;
   id: Generated<number>;
   password_hash: string | null;
@@ -182,7 +205,10 @@ export interface DB {
   questions: Questions;
   runs: Runs;
   sessions: Sessions;
+  user_days: UserDays;
+  user_heroes: UserHeroes;
   user_libraries: UserLibraries;
+  user_monsters: UserMonsters;
   user_words: UserWords;
   users: Users;
   word_forms: WordForms;

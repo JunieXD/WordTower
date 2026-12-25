@@ -5,9 +5,14 @@ import { Icon, type IconName } from "../components/icon.tsx";
 const PAGES: { to: string; name: string; icon: IconName; also?: string[] }[] = [
   { to: "/home", name: "主页", icon: "tower" },
   { to: "/library", name: "词库", icon: "book" },
-  { to: "/upgrade", name: "强化", icon: "hammer" },
+  { to: "/upgrade", name: "角色", icon: "helmet" },
   { to: "/ranking", name: "排行榜", icon: "trophy" },
-  { to: "/profile", name: "我的", icon: "helmet", also: ["/words", "/history"] },
+  {
+    to: "/profile",
+    name: "我的",
+    icon: "person",
+    also: ["/words", "/history", "/monsters", "/guide"],
+  },
 ];
 
 // The pages around the fight, and the menu of them: at the bottom on phones, at the side where

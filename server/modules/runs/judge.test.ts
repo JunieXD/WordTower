@@ -5,7 +5,7 @@ import { DAILY_TRANSLATIONS } from "../../../shared/limits.ts";
 import type { Answer } from "../../../shared/schemas.ts";
 import { ok, refusal } from "../../../test/client.ts";
 import { addLibrary, addQuestion, player, wordsOf } from "../../../test/fixtures.ts";
-import { type Api, enter, put, questionOf, send } from "../../../test/play.ts";
+import { type Api, enter, put, questionOf, send, stage } from "../../../test/play.ts";
 import { db } from "../../platform/db.ts";
 import { LlmError } from "../../platform/llm.ts";
 
@@ -140,9 +140,9 @@ test("what the model says decides: the word wrong is all wrong", async () => {
 });
 
 test.each([
-  ["Here is something.", "没有用上目标单词"],
-  ["这里有一个。", "答案里有中文"],
-  ["Word", "写一个完整的英文句子"],
+  ["Here is something.", "没有使用目标单词"],
+  ["这里有一个。", "译文中含有中文"],
+  ["Word", "写出一个完整的英文句子"],
 ])("%j is wrong without asking the model", async (text, fault) => {
   const { api } = await player([library]);
   const run = await enter(api);
@@ -261,4 +261,77 @@ test("the word right and the rest wrong is half known, also when it was marked b
     expect(soon).toBe(false);
   }
   expect(model.asked).toBe(1);
+});
+
+// How soon a word comes back, in days.
+const daysTo = async (userId: number, wordId: number) => {
+  const { due_at } = await db
+    .selectFrom("user_words")
+    .select("due_at")
+    .where("user_id", "=", userId)
+    .where("word_id", "=", wordId)
+    .executeTakeFirstOrThrow();
+  return (due_at.getTime() - Date.now()) / 86_400_000;
+};
+
+test("a word to spell shows its first letter and how long it is, and takes no other", async () => {
+  const days = [];
+  // Right, with a slip, and something else.
+  for (const [i, change] of [(w: string) => w.toUpperCase(), (w: string) => `x${w}`].entries()) {
+    const { api, id } = await player([library]);
+    const run = await enter(api);
+    const { id: wordId = 0, text = "" } = words[20 + i] ?? {};
+    await put(run.id, await questionOf("translation", wordId), true);
+    const { question } = await enter(api);
+    expect(question).toEqual({
+      id: question?.id,
+      type: "spelling",
+      zh: `这里有一个${text}。`,
+      text: "Here is a [[1]].",
+      first: text.charAt(0),
+      length: text.length,
+    });
+    const reply = await ok(send(api, run.id, 1, { type: "spelling", text: change(text) }));
+    expect(reply).toMatchObject({
+      correct: i === 0,
+      solution: { type: "translation", word: text },
+    });
+    days.push(await daysTo(id, wordId));
+    const [last] = (await ok(api.runs[":id"].$get({ param: { id: String(run.id) } }))).answers;
+    expect(last?.given).toEqual({ type: "spelling", text: change(text) });
+  }
+  expect(days[0]).toBeGreaterThan(1);
+  expect(days[1]).toBeLessThan(days[0] ?? 0);
+  expect(model.asked).toBe(0);
+});
+
+test("a question to translate isn't answered with a word, nor one to spell with a sentence", async () => {
+  const { api } = await player([library]);
+  const run = await enter(api);
+  const question = await questionOf("translation", words[22]?.id ?? 0);
+  await put(run.id, question);
+  expect(await refusal(send(api, run.id, 1, { type: "spelling", text: "word" }))).toBe(
+    "400 invalid_request",
+  );
+  await put(run.id, question, true);
+  expect(await refusal(send(api, run.id, 1, { type: "translation", text: "A word." }))).toBe(
+    "400 invalid_request",
+  );
+});
+
+test("a word that was right with a hint comes back sooner than one that was known", async () => {
+  const days = [];
+  for (const hinted of [false, true]) {
+    const { api, id } = await player([library]);
+    const run = await enter(api);
+    const { id: wordId = 0 } = words[23] ?? {};
+    await put(run.id, await questionOf("translation", wordId), true);
+    await stage(run.id, { hero: "mage", skill: hinted });
+    const { hint } = await enter(api);
+    expect(hint).toEqual(hinted ? { type: "spelling", letters: "four" } : null);
+    const text = words[23]?.text ?? "";
+    await ok(send(api, run.id, 1, { type: "spelling", text }));
+    days.push(await daysTo(id, wordId));
+  }
+  expect(days[1]).toBeLessThan(days[0] ?? 0);
 });

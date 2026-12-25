@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useState } from "react";
 
-// The numbers press the options, Backspace takes the last word back, Enter goes on.
+// The numbers press the options, S uses the skill, Backspace takes the last word back, Enter goes on.
 export function useKeys(next: RefObject<HTMLButtonElement | null>) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -12,8 +12,9 @@ export function useKeys(next: RefObject<HTMLButtonElement | null>) {
         return;
       }
       if (document.querySelector("dialog[open]")) return;
-      if (target instanceof HTMLTextAreaElement && !target.readOnly) return;
-      if (/^(?:[1-4]|Backspace)$/.test(event.key)) {
+      const typing = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
+      if (typing && !target.readOnly) return;
+      if (/^(?:[1-4s]|Backspace)$/.test(event.key)) {
         document
           .querySelector<HTMLButtonElement>(`button[data-key="${event.key}"]:not(:disabled)`)
           ?.click();

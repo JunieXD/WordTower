@@ -35,7 +35,7 @@ export function Install() {
   }
   return (
     <Panel className="flex items-center gap-4 p-4!">
-      <p className="flex-1">放到桌面，像应用一样打开。</p>
+      <p className="flex-1">添加到桌面，可以像应用一样打开。</p>
       <Button
         size="sm"
         onClick={() => {
@@ -46,7 +46,7 @@ export function Install() {
       </Button>
       <button
         type="button"
-        aria-label="不用了"
+        aria-label="关闭"
         onClick={close}
         className="-mr-2 grid size-10 place-items-center text-soft hover:text-ink"
       >

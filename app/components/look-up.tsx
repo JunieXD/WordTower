@@ -7,7 +7,7 @@ import { Button } from "./ui.tsx";
 import { Meanings, WordHead } from "./word.tsx";
 
 // Said of the word a question is about.
-export const NotYet = () => <p>先猜猜它的意思，答完就能查。</p>;
+export const NotYet = () => <p>作答后才能查看这个单词的释义。</p>;
 
 // As many as fit.
 const MOST = 2;
@@ -33,11 +33,11 @@ export function LookUp({ word, secret }: { word: string; secret: string[] }) {
   }, [word]);
 
   if (failure !== null) return <p className="text-bad">{failure}</p>;
-  if (!found) return <p className="text-soft">正在查</p>;
+  if (!found) return <p className="text-soft">正在查询</p>;
   if (found.length === 0) {
     return (
       <p className="text-soft">
-        {/^\p{Lu}/u.test(word) ? "词典里没有，多半是名字。" : "词典里没有这个词。"}
+        {/^\p{Lu}/u.test(word) ? "词典未收录，可能是专有名词。" : "词典未收录该单词。"}
       </p>
     );
   }
@@ -70,7 +70,7 @@ function Note({ sense: { id, text, asked, noted } }: { sense: Sense }) {
     try {
       await ask(api.libraries.notebook[":id"].$put({ param: { id: String(id) } }));
       setState("check");
-      toast(asked ? "记到生词本了，闯塔时会考到" : "记到生词本了，它还没有题");
+      toast(asked ? "已加入生词本，闯塔时会考到" : "已加入生词本，该单词暂无题目");
     } catch (error) {
       setState("plus");
       toast(messageOf(error), "bad");
@@ -81,7 +81,7 @@ function Note({ sense: { id, text, asked, noted } }: { sense: Sense }) {
       size="sm"
       look="plain"
       disabled={state !== "plus"}
-      aria-label={state === "check" ? `${text} 在生词本里` : `把 ${text} 记到生词本`}
+      aria-label={state === "check" ? `${text} 已在生词本中` : `将 ${text} 加入生词本`}
       onClick={() => void note()}
     >
       <Icon name={state} />

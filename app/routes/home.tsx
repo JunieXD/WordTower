@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useRevalidator } from "react-router";
-import { canAfford } from "../../shared/battle.ts";
+import { canAfford, heroOf } from "../../shared/battle.ts";
+import { HEROES } from "../../shared/cast.ts";
 import { dayOf, nextDayStart } from "../../shared/day.ts";
 import { api, ask } from "../api.ts";
+import { Goals } from "../components/goals.tsx";
 import { Icon } from "../components/icon.tsx";
 import { Install } from "../components/install.tsx";
 import { Lately } from "../components/lately.tsx";
@@ -19,18 +21,19 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 export default function Home({ loaderData: { me, daily } }: Route.ComponentProps) {
   const { mine, ranking } = daily;
   const guest = me.username === null;
+  const hero = HEROES[heroOf(daily.day)].name;
   return (
     <div className="grid gap-6">
       <Panel className="p-0!">
-        <Outside best={me.bestFloor} className="h-[calc(120*var(--px))]">
+        <Outside best={me.bestFloor} hero={me.hero} className="h-[calc(120*var(--px))]">
           <h1 className="edged absolute top-4 left-5">
             {me.bestFloor > 0 ? (
               <>
-                最高爬到
+                最高纪录
                 <span className="mt-2 block text-3xl">第 {me.bestFloor} 层</span>
               </>
             ) : (
-              <span className="block text-3xl">塔在等你</span>
+              <span className="block text-3xl">准备出发</span>
             )}
           </h1>
         </Outside>
@@ -44,21 +47,25 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
           </div>
           {guest ? (
             <p className="mt-4 text-soft">
-              {me.left > 0 ? `不注册还能玩 ${me.left} 题，` : "试玩的题答完了，"}
+              {me.left > 0 ? `试玩还可作答 ${me.left} 题，` : "试玩题数已用完，"}
               <Link to="/profile" className="linked">
                 注册
               </Link>
-              后接着玩，进度都在。
+              后可以继续，现有进度会保留。
             </p>
           ) : (
             me.left <= 50 && (
               <p className="mt-4 text-soft">
-                {me.left > 0 ? `今天还能答 ${me.left} 题。` : "今天的题答完了，明天早上 6 点再来。"}
+                {me.left > 0
+                  ? `今天还可作答 ${me.left} 题。`
+                  : "今天的题数已用完，明天早上 6 点后可以继续。"}
               </p>
             )
           )}
         </div>
       </Panel>
+
+      <Goals me={me} />
 
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -69,16 +76,16 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
           <Countdown day={daily.day} />
         </div>
         <p className="mt-2 mb-4 text-soft">
-          {guest && "注册后就能参加。"}
+          {guest && "注册后即可参加。"}
           {mine
-            ? `${mine.ended ? "今天爬到" : "正在"}第 ${mine.floor} 层，排第 ${mine.rank} 名。`
+            ? `${mine.ended ? "今日到达" : "当前位于"}第 ${mine.floor} 层，排名第 ${mine.rank}。`
             : ranking.length > 0
-              ? `所有人的题都一样，已有 ${ranking.length}${ranking.length === 20 ? " 多" : ""} 人上榜。`
-              : "所有人的题都一样，今天还没有人上榜。"}
+              ? `今日角色：${hero}。所有人的题目相同，已有 ${ranking.length}${ranking.length === 20 ? " 余" : ""} 人上榜。`
+              : `今日角色：${hero}。所有人的题目相同，目前无人上榜。`}
         </p>
         <div className="flex flex-wrap gap-4">
           {guest ? (
-            <ButtonLink to="/profile">去注册</ButtonLink>
+            <ButtonLink to="/profile">注册</ButtonLink>
           ) : (
             !mine?.ended && (
               <ButtonLink to="/combat/daily">{mine ? "继续挑战" : "开始挑战"}</ButtonLink>
@@ -93,24 +100,30 @@ export default function Home({ loaderData: { me, daily } }: Route.ComponentProps
       <Panel className="lined p-0!">
         <Link to="/words" className={rowClass}>
           <RowText icon="book" value={me.learned}>
-            学过的词
+            已学单词
           </RowText>
         </Link>
         <Link to="/words?only=due" className={rowClass}>
           <RowText icon="hourglass" value={me.due}>
-            该复习的词
+            待复习单词
           </RowText>
         </Link>
         <Link to="/upgrade" className={rowClass}>
           <RowText icon="coin" value={me.coins}>
             金币
             {canAfford(me.levels, me.coins) && (
-              <span className="ml-3 text-sm text-gold">够强化了</span>
+              <span className="ml-3 text-sm text-gold">可以强化</span>
             )}
           </RowText>
         </Link>
+        <Link to="/monsters" className={rowClass}>
+          <RowText icon="paw">怪物图鉴</RowText>
+        </Link>
+        <Link to="/guide" className={rowClass}>
+          <RowText icon="scroll">玩法说明</RowText>
+        </Link>
         {me.learned === 0 && (
-          <p className="p-5 text-soft">答错的词很快再来，答对的隔几天再考你一次。</p>
+          <p className="p-5 text-soft">答错的单词会很快再次出现，答对的单词会间隔数天后复习。</p>
         )}
       </Panel>
       <Install />
@@ -134,7 +147,7 @@ function Countdown({ day }: { day: string }) {
   const parts = [Math.floor(left / 3600), Math.floor(left / 60) % 60, left % 60];
   return (
     <span className="text-sm text-soft">
-      {parts.map((n) => String(n).padStart(2, "0")).join(":")} 后换题
+      {parts.map((n) => String(n).padStart(2, "0")).join(":")} 后更新
     </span>
   );
 }

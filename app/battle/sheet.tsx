@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { unmarked } from "../../shared/question.ts";
+import { markedWords, unmarked } from "../../shared/question.ts";
 import type { AnswerResult } from "../../shared/run.ts";
 import { Icon } from "../components/icon.tsx";
 import { Verdict } from "../components/ui.tsx";
 import { sensesOf } from "../components/word.tsx";
+import { Effects } from "./effects.tsx";
 
 // What the answer was, and why, with what to press after reading it.
 export function Sheet({ result, children }: { result: AnswerResult; children: ReactNode }) {
@@ -17,17 +18,18 @@ export function Sheet({ result, children }: { result: AnswerResult; children: Re
         <div className="mb-1.5 flex flex-wrap items-center gap-x-6 text-lg">
           <p className={`iconed ${correct ? "text-good" : "text-bad"}`}>
             <Verdict right={correct} />
-            {correct ? "答对了" : "没答对"}
+            {correct ? "回答正确" : "回答错误"}
             {given.type === "translation" && <span>{given.score} 分</span>}
           </p>
           {up && (
             <p className="iconed text-gold">
               <Icon name="gem" />
-              升到 {up.level} 级，送 {up.coins} 金币
+              升至 {up.level} 级，获得 {up.coins} 金币
             </p>
           )}
         </div>
         <Why solution={result.solution} given={given} brief={correct} />
+        <Effects events={events} hero={result.run.fight.hero} />
       </div>
       <div className="flex shrink-0 items-center justify-between gap-4 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-5">
         {children}
@@ -48,7 +50,7 @@ export function Why({
       <>
         {!brief && (
           <p>
-            <span lang="en">{solution.word}</span> 在这里是“{solution.meaning}”。
+            <span lang="en">{solution.word}</span> 在文中的意思是“{solution.meaning}”。
           </p>
         )}
         <p>{solution.why}</p>
@@ -72,6 +74,16 @@ export function Why({
       </>
     );
   }
+  if (given.type === "spelling") {
+    return (
+      <p>
+        <span lang="en" className="text-lg">
+          {markedWords(solution.en)[0]}
+        </span>
+        <span className="ml-3 text-soft">{sensesOf(solution.meaning)[0]}</span>
+      </p>
+    );
+  }
   if (given.type !== "translation") return null;
   const { text, fault, comment, better = "" } = given;
   const reference = unmarked(solution.en);
@@ -80,7 +92,7 @@ export function Why({
       <p>{fault ?? comment}</p>
       {better.trim() !== text.trim() && better !== "" && better !== reference && (
         <p>
-          <span className="text-soft">可以改成：</span>
+          <span className="text-soft">建议修改为：</span>
           <span lang="en">{better}</span>
         </p>
       )}

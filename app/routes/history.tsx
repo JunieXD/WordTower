@@ -39,7 +39,7 @@ export default function HistoryPage({ loaderData }: Route.ComponentProps) {
       <PageTitle icon="scroll">历史记录</PageTitle>
       {runs.length === 0 ? (
         <Panel>
-          <p className="mb-5 text-soft">闯过塔以后，每一局的题和你的答案都会留在这里。</p>
+          <p className="mb-5 text-soft">每一局的题目和答案会记录在这里。</p>
           <ButtonLink to="/combat">开始闯塔</ButtonLink>
         </Panel>
       ) : (
@@ -55,7 +55,7 @@ export default function HistoryPage({ loaderData }: Route.ComponentProps) {
                   <div className="min-w-0 flex-1">
                     <h2>
                       {runTitle(run)}
-                      {run.open && <span className="ml-2 text-sm text-link">还在爬</span>}
+                      {run.open && <span className="ml-2 text-sm text-link">进行中</span>}
                     </h2>
                     <p className="text-sm text-soft">
                       {when(run.startedAt)}，答对 {run.correct}/{run.answers}
@@ -71,7 +71,7 @@ export default function HistoryPage({ loaderData }: Route.ComponentProps) {
       )}
       {more && (
         <Button look="plain" className="mt-6 w-full" busy={busy} onClick={() => void loadMore()}>
-          更早的
+          更早的记录
         </Button>
       )}
     </>

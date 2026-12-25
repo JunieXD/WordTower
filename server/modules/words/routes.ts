@@ -35,7 +35,7 @@ export const wordRoutes = new Hono<Env>()
     "/recognize",
     withAccount,
     body(
-      z.object({ words: z.array(z.string().max(60)).min(1).max(2000, "一次最多识别 2000 个词") }),
+      z.object({ words: z.array(z.string().max(60)).min(1).max(2000, "一次最多识别 2000 个单词") }),
     ),
     async (c) => {
       rateLimit(`words:${c.var.viewer.id}`, 60, 60_000);

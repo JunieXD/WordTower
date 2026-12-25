@@ -6,8 +6,14 @@ import { still } from "../world/actor.ts";
 import { Foot, KeyHint, Options, type Props, Stage } from "./stage.tsx";
 
 // Four words to put back into a text.
-export function Cloze({ question, busy, result, sheet, onAnswer }: Props<"cloze">) {
-  const [filled, setFilled] = useState<(string | null)[]>([null, null, null, null]);
+export function Cloze({ question, busy, result, hint, sheet, onAnswer }: Props<"cloze">) {
+  const [chosen, setFilled] = useState<(string | null)[]>([null, null, null, null]);
+  // The first by the hint, wherever they had put that word.
+  const first = hint?.type === "cloze" ? hint.first : null;
+  const filled =
+    first === null
+      ? chosen
+      : [first, ...chosen.slice(1).map((word) => (word === first ? null : word))];
   const words = result?.given.type === "cloze" ? result.given.words : filled;
   const answers = result?.solution.type === "cloze" ? markedWords(result.solution.text) : null;
   const locked = busy || result !== null;
@@ -43,7 +49,7 @@ export function Cloze({ question, busy, result, sheet, onAnswer }: Props<"cloze"
           <Options
             prompt={
               <span className="flex items-center justify-between gap-3">
-                按顺序点单词填空。
+                依次点击单词，填入空格。
                 <Button
                   ref={submit}
                   busy={busy}
@@ -87,9 +93,9 @@ export function Cloze({ question, busy, result, sheet, onAnswer }: Props<"cloze"
                 key={i}
                 ref={blank === next ? nextBlank : null}
                 type="button"
-                disabled={locked || word === null}
+                disabled={locked || word === null || (blank === 0 && first !== null)}
                 {...(blank === last && { "data-key": "Backspace" })}
-                aria-label={`第 ${blank + 1} 个空${word === null ? "" : `：${word}，点一下拿掉`}`}
+                aria-label={`第 ${blank + 1} 个空格${word === null ? "" : `：${word}，点击可取消`}`}
                 onClick={() => put(blank, null)}
                 className={`mx-1.5 inline-block min-w-[4em] scroll-my-20 px-[0.4em] text-center leading-[1.45] ${lookOf(blank)}`}
               >

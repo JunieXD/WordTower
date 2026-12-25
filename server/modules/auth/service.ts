@@ -13,7 +13,7 @@ type Account = { username: string; password: string };
 
 function nameTaken(error: unknown): never {
   if (error instanceof DatabaseError && error.constraint === "users_username") {
-    throw new AppError(409, "name_taken", "这个用户名已经有人用了，换一个吧", { cause: error });
+    throw new AppError(409, "name_taken", "该用户名已被使用，请更换", { cause: error });
   }
   throw error;
 }
@@ -46,7 +46,7 @@ export async function claim(userId: number, { username, password }: Account): Pr
     .where("username", "is", null)
     .executeTakeFirst()
     .catch(nameTaken);
-  if (numUpdatedRows === 0n) throw new AppError(409, "not_guest", "你已经有账号了");
+  if (numUpdatedRows === 0n) throw new AppError(409, "not_guest", "你已经注册过账号");
   return { id: userId, username };
 }
 
@@ -65,7 +65,7 @@ export async function login({ username, password }: Account) {
     .where(sql`lower(username)`, "=", username.toLowerCase())
     .executeTakeFirst();
   const right = await checkPassword(password, user?.password_hash ?? (await nobody));
-  const refused = new AppError(401, "wrong_password", "用户名或密码不对");
+  const refused = new AppError(401, "wrong_password", "用户名或密码错误");
   if (!user || !right) throw refused;
   return db.transaction().execute(async (trx) => {
     // It may have been changed while it was being checked. A change that comes now waits for this
@@ -93,7 +93,7 @@ export async function changePassword(
     .select("password_hash")
     .where("id", "=", userId)
     .executeTakeFirstOrThrow();
-  const refused = new AppError(403, "wrong_password", "现在的密码不对");
+  const refused = new AppError(403, "wrong_password", "当前密码错误");
   if (password_hash === null || !(await checkPassword(now, password_hash))) throw refused;
   const changed = await hashPassword(next);
   await db.transaction().execute(async (trx) => {

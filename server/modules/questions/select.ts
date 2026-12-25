@@ -24,13 +24,25 @@ const WORDS_BEFORE_CLOZE = 15;
 const TRANSLATION_SHARE = 0.25;
 const DAYS_BEFORE_TRANSLATION = 3;
 
+// Spelling it, which needs no marking by the model, for those that have stayed longer: it goes wrong
+// more often than the meaning does, and whatever goes wrong comes back and takes the place of others.
+const SPELLING_SHARE = 0.4;
+const DAYS_BEFORE_SPELLING = 7;
+// Of the translations those can be asked so that are about one plain word.
+const SPELLABLE = sql`content->>'en' ~ '\\[\\[[A-Za-z]{3,14}\\]\\]'`;
+
+// A question, and whether it, a translation, is asked as a word to spell.
+export type Next = { id: number; spelling: boolean };
+const plain = (id: number | null): Next | null => (id === null ? null : { id, spelling: false });
+const spelled = (id: number | null): Next | null => (id === null ? null : { id, spelling: true });
+
 async function first(query: ReturnType<typeof sql<{ question_id: number }>>, trx: Executor) {
   return (await query.execute(trx)).rows[0]?.question_id ?? null;
 }
 
 // Of a word's questions, one they haven't had, the most common meaning first, or else the one they
 // had longest ago.
-function questionOf(userId: number, type: QuestionType, wordId: number) {
+function questionOf(userId: number, type: QuestionType, wordId: number, spelling = false) {
   return sql<{ question_id: number }>`
     SELECT qw.question_id
     FROM question_words qw
@@ -39,6 +51,7 @@ function questionOf(userId: number, type: QuestionType, wordId: number) {
       WHERE a.user_id = ${userId} AND a.question_id = qw.question_id
     ) seen ON true
     WHERE qw.word_id = ${wordId} AND qw.type = ${type} AND NOT qw.retired
+      ${spelling ? sql`AND (SELECT ${SPELLABLE} FROM questions WHERE id = qw.question_id)` : sql``}
     ORDER BY seen.last NULLS FIRST, qw.place, random()
     LIMIT 1`;
 }
@@ -113,12 +126,12 @@ const clozeFor = (userId: number) => sql<{ question_id: number }>`
   LIMIT 1`;
 
 // For the tower, from the libraries someone learns from; null when there is nothing to ask. A word
-// is first met in a story, later among others, and used in a sentence once it has stayed.
+// is first met in a story, later among others, and spelled or used in a sentence once it has stayed.
 export async function nextQuestion(
   trx: Executor,
   userId: number,
   translate: boolean,
-): Promise<number | null> {
+): Promise<Next | null> {
   const { rows } = await sql<{ met: number; due: number }>`SELECT
     (SELECT count(*) FROM (
       SELECT 1 FROM user_words WHERE user_id = ${userId} LIMIT ${WORDS_BEFORE_CLOZE}) m) AS met,
@@ -130,25 +143,27 @@ export async function nextQuestion(
   const somethingNew = Math.random() < newShare(due);
   if (somethingNew && met >= WORDS_BEFORE_CLOZE && Math.random() < CLOZE_SHARE) {
     const cloze = await first(clozeFor(userId), trx);
-    if (cloze !== null) return cloze;
+    if (cloze !== null) return plain(cloze);
   }
   const word = await nextWord(trx, userId, somethingNew);
   if (!word) return null;
-  if (
-    translate &&
-    (word.stability ?? 0) >= DAYS_BEFORE_TRANSLATION &&
-    Math.random() < TRANSLATION_SHARE
-  ) {
-    const translation = await first(questionOf(userId, "translation", word.word_id), trx);
-    if (translation !== null) return translation;
+  const { word_id: id, stability } = word;
+  const days = stability ?? 0;
+  if (translate && days >= DAYS_BEFORE_TRANSLATION && Math.random() < TRANSLATION_SHARE) {
+    const translation = await first(questionOf(userId, "translation", id), trx);
+    if (translation !== null) return plain(translation);
   }
-  return first(questionOf(userId, "context", word.word_id), trx);
+  if (days >= DAYS_BEFORE_SPELLING && Math.random() < SPELLING_SHARE) {
+    const spelling = await first(questionOf(userId, "translation", id, true), trx);
+    if (spelling !== null) return spelled(spelling);
+  }
+  return plain(await first(questionOf(userId, "context", id), trx));
 }
 
 // In the middle of a run whose libraries have nothing left to ask, because they were changed: of
 // the words they have met, the one longest ago.
 export async function metQuestion(trx: Executor, userId: number) {
-  return first(
+  const question = await first(
     sql`
       SELECT qw.question_id FROM user_words uw
       JOIN question_words qw
@@ -157,43 +172,53 @@ export async function metQuestion(trx: Executor, userId: number) {
       ORDER BY uw.last_review_at LIMIT 1`,
     trx,
   );
+  return plain(question);
 }
 
 // How rare the words of the daily challenge are, by their place by frequency: about the 1400th on
 // the first floor, the 6000th on the tenth and the 28000th on the twentieth.
 const rarityAt = (floor: number) => Math.min(30_000, 1200 * 1.17 ** floor);
 const DAILY_CLOZE_SHARE = 0.15;
+const DAILY_SPELLING_SHARE = 0.15;
 
 // The day's question for this place, the same for everyone: chosen by whoever gets there first.
-// None that the model has to mark: it wouldn't mark all alike.
+// None that the model has to mark: it wouldn't mark all alike. A translation is one to spell.
 export async function dailyQuestion(
   trx: Executor,
   day: string,
   floor: number,
   no: number,
-): Promise<number | null> {
+): Promise<Next | null> {
   const chosen = () =>
     trx
-      .selectFrom("daily_questions")
-      .select("question_id")
-      .where("day", "=", day)
-      .where("floor", "=", floor)
-      .where("no", "=", no)
+      .selectFrom("daily_questions as d")
+      .innerJoin("questions as q", "q.id", "d.question_id")
+      .select(["q.id", sql<boolean>`q.type = 'translation'`.as("spelling")])
+      .where("d.day", "=", day)
+      .where("d.floor", "=", floor)
+      .where("d.no", "=", no)
       .executeTakeFirst();
   const already = await chosen();
-  if (already) return already.question_id;
+  if (already) return already;
 
   // About words the day hasn't asked about, as near as can be to how rare they should be; and a
   // story about a word's most common meaning, as nobody knows how rare the others are.
   const wanted = rarityAt(floor);
-  const types = Math.random() < DAILY_CLOZE_SHARE ? ["cloze", "context"] : ["context"];
+  const which = Math.random();
+  const types =
+    which < DAILY_CLOZE_SHARE
+      ? ["cloze", "context"]
+      : which < DAILY_CLOZE_SHARE + DAILY_SPELLING_SHARE
+        ? ["translation", "context"]
+        : ["context"];
   for (const type of types) {
     const question = await first(
       sql`
         SELECT question_id FROM (
           SELECT qw.question_id, abs(ln(w.rank / ${wanted}::float8)) AS off
           FROM words w JOIN question_words qw ON qw.word_id = w.id
-          WHERE qw.type = ${type} AND (qw.type <> 'context' OR qw.place = 1)
+          WHERE qw.type = ${type} AND (qw.type = 'cloze' OR qw.place = 1)
+            ${type === "translation" ? sql`AND (SELECT ${SPELLABLE} FROM questions WHERE id = qw.question_id)` : sql``}
             AND NOT qw.retired AND w.rank IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM question_words mine
             JOIN question_words asked ON asked.word_id = mine.word_id
@@ -210,7 +235,7 @@ export async function dailyQuestion(
       .onConflict((oc) => oc.doNothing())
       .execute();
     // Someone else may have been a moment faster: here, or with this question somewhere else.
-    return (await chosen())?.question_id ?? dailyQuestion(trx, day, floor, no);
+    return (await chosen()) ?? dailyQuestion(trx, day, floor, no);
   }
   return null;
 }

@@ -30,7 +30,7 @@ export function Gains({
       {score && (
         <span className="iconed">
           <Icon name="check" />
-          答对 {score.correct}/{score.answers}
+          正确 {score.correct}/{score.answers}
         </span>
       )}
     </p>

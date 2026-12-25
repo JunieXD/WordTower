@@ -1,5 +1,5 @@
 import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
-import { Actor, KNIGHT, type Move, type Sheet } from "./actor.ts";
+import { Actor, type Move, type Sheet } from "./actor.ts";
 import "./world.css";
 
 export const px = (n: number) => `calc(${n} * var(--px))`;
@@ -48,26 +48,27 @@ export function Figure({
   );
 }
 
-export type KnightHandle = { act: (move: Move) => void };
+export type StandingHandle = { act: (move: Move) => void };
 
-// The knight, breathing until asked to do something.
-export function Knight({
+// Someone breathing until asked to do something; `key` them by who it is.
+export function Standing({
   ref,
+  sheet,
   ...place
-}: Omit<Parameters<typeof Figure>[0], "sheet" | "image"> & { ref?: Ref<KnightHandle> }) {
+}: Omit<Parameters<typeof Figure>[0], "image"> & { ref?: Ref<StandingHandle> }) {
   const image = useRef<HTMLImageElement>(null);
   const actor = useRef<Actor>(null);
   useEffect(() => {
     if (!image.current) return undefined;
-    const knight = new Actor(image.current, KNIGHT);
-    actor.current = knight;
-    void knight.play("idle");
-    return () => knight.stop();
-  }, []);
+    const one = new Actor(image.current, sheet);
+    actor.current = one;
+    void one.play("idle");
+    return () => one.stop();
+  }, [sheet]);
   useImperativeHandle(ref, () => ({
     act(move) {
       void actor.current?.play(move).then(() => actor.current?.play("idle"));
     },
   }));
-  return <Figure {...place} sheet={KNIGHT} image={image} />;
+  return <Figure {...place} sheet={sheet} image={image} />;
 }

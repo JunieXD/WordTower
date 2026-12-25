@@ -5,13 +5,16 @@
 // through the server's own code, on the database of .env, as someone who is deleted at the end, also
 // after Ctrl+C. A day passes by moving everything they did back by one. The model isn't asked.
 import { sql } from "kysely";
-import { costOf } from "../shared/battle.ts";
+import { canUseSkill, costOf } from "../shared/battle.ts";
+import { HERO_IDS, HEROES } from "../shared/cast.ts";
 import { levelOf } from "../shared/level.ts";
 import { markedWords, unmarked } from "../shared/question.ts";
 import type { AskedQuestion } from "../shared/run.ts";
 import { type Answer, Question } from "../shared/schemas.ts";
+import { choose } from "../server/modules/auth/heroes.ts";
 import { profileOf, upgrade } from "../server/modules/auth/profile.ts";
 import { selectLibraries } from "../server/modules/libraries/service.ts";
+import { rest, skill } from "../server/modules/runs/moves.ts";
 import { answer, enter } from "../server/modules/runs/service.ts";
 import { db } from "../server/platform/db.ts";
 
@@ -61,6 +64,7 @@ const asked = {
   firstUnknown: 0,
   cloze: 0,
   translate: 0,
+  spell: 0,
 };
 const seen = new Set<Memory>();
 
@@ -81,9 +85,22 @@ async function respond(shown: AskedQuestion): Promise<{ given: Answer; ms: numbe
     const right = unknown < 2 || chance(0.4);
     return { given: { type, words: right ? four : [b, a, ...others] }, ms: 30_000, time: 2.5 };
   }
-  const word = shown.type === "cloze" ? "" : shown.word;
+  const { text: word } = await db
+    .selectFrom("question_words as qw")
+    .innerJoin("words as w", "w.id", "qw.word_id")
+    .select("w.text")
+    .where("qw.question_id", "=", shown.id)
+    .executeTakeFirstOrThrow();
   const memory = memoryOf(word);
   const knew = recall(word);
+  if (type === "translation" && shown.type === "spelling") {
+    asked.spell++;
+    const right = markedWords(content.en)[0] ?? "";
+    // Who knows the word but not how to write it is a letter off.
+    const near = `${right.slice(0, -1)}${right.endsWith("x") ? "y" : "x"}`;
+    const text = !knew ? "wrong" : chance(0.75) ? right : near;
+    return { given: { type: "spelling", text }, ms: 9000, time: 1 };
+  }
   if (type === "translation") {
     asked.translate++;
     const text = chance(knew ? 0.8 : 0.1) ? unmarked(content.en) : "不会";
@@ -124,7 +141,10 @@ try {
     const before = { ...asked };
     let time = 0;
     while (time < Number(perDay) && !stopped()) {
-      const run = await enter(viewer, false);
+      let run = await enter(viewer, false);
+      const [blessing] = run.fight.offer?.choices ?? [];
+      if (blessing) run = await rest(viewer, run.id, run.questionNo, { type: "take", blessing });
+      if (canUseSkill(run.fight)) run = await skill(viewer, run.id, run.questionNo);
       if (!run.question) throw new Error(`Nothing is asked: ${run.stop ?? "?"}`);
       const { given, ms, time: took } = await respond(run.question);
       const { correct } = await answer(viewer, run.id, run.questionNo, given, ms);
@@ -133,9 +153,12 @@ try {
       if (correct) asked.right++;
     }
     let me = await profileOf(viewer);
+    // The next hero first, then strength with what is left.
+    const next = HERO_IDS.find((hero) => !me.heroes.includes(hero));
+    if (next && me.coins >= HEROES[next].price) me = await choose(viewer, next);
     for (;;) {
       const stat = me.levels.hp <= me.levels.attack ? "hp" : "attack";
-      if (me.coins < costOf(me.levels[stat])) break;
+      if (me.coins < costOf(me.levels[stat]) + (next ? HEROES[next].price / 2 : 0)) break;
       me = await upgrade(viewer, stat);
     }
     await sql`UPDATE user_words SET due_at = due_at - interval '1 day',
@@ -147,11 +170,12 @@ try {
         天: day,
         答对: percent(asked.right - before.right, asked.all - before.all),
         新词: asked.first - before.first,
-        还等着复习: me.due,
+        待复习: me.due,
         最高层: me.bestFloor,
         等级: levelOf(me.exp).level,
         血量升了: me.levels.hp,
         攻击升了: me.levels.attack,
+        角色: me.heroes.length,
       });
     }
   }
@@ -165,7 +189,7 @@ console.log(
 );
 console.table(table);
 console.log(
-  `一共 ${asked.all} 题，答对 ${percent(asked.right, asked.all)}，完形 ${percent(asked.cloze, asked.all)}，翻译 ${percent(asked.translate, asked.all)}`,
+  `一共 ${asked.all} 题，答对 ${percent(asked.right, asked.all)}，完形 ${percent(asked.cloze, asked.all)}，翻译 ${percent(asked.translate, asked.all)}，拼写 ${percent(asked.spell, asked.all)}`,
 );
 console.log(
   `猜词遇到 ${asked.first} 个新词：第一次答对 ${percent(asked.firstRight, asked.first)}，本来就不认识的占 ${percent(asked.firstUnknown, asked.first)}`,

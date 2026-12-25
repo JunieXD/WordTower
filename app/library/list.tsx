@@ -9,7 +9,7 @@ import { WordRow } from "../components/word.tsx";
 const SHOWN = 100;
 
 export const remarkOn = (word: Word) =>
-  !word.asked && <span className="text-gold">还没有题，不会考到。</span>;
+  !word.asked && <span className="text-gold">暂无题目，不会考到。</span>;
 
 // The words of a library, to look through and to take out.
 export function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: number) => void }) {
@@ -23,20 +23,21 @@ export function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: nu
   const shown = all ? matching : matching.slice(0, SHOWN);
   return (
     <Panel>
-      <h2 className="mb-3 text-lg">词库里的词（{words.length}）</h2>
+      <h2 className="mb-3 text-lg">词库中的单词（{words.length}）</h2>
       {words.length > 12 && (
         <input
           type="search"
           value={filter}
-          aria-label="在词库里找"
-          placeholder="在词库里找"
+          aria-label="在词库中查找"
+          placeholder="在词库中查找"
           onChange={(event) => setFilter(event.target.value)}
           className={`${inputClass} mb-3`}
         />
       )}
       {words.length === 0 && (
         <p className="text-soft">
-          还没有词，用上面的方法加几个。至少 {FEWEST_WORDS} 个才能闯塔，最多 {MOST_WORDS} 个。
+          词库中暂无单词，请使用上面的方法添加。至少 {FEWEST_WORDS} 个单词才能闯塔，最多{" "}
+          {MOST_WORDS} 个。
         </p>
       )}
       <ul className="lined">
@@ -44,7 +45,7 @@ export function WordList({ words, onRemove }: { words: Word[]; onRemove: (id: nu
           <WordRow key={word.id} word={word} remark={remarkOn(word)}>
             <button
               type="button"
-              aria-label={`去掉 ${word.text}`}
+              aria-label={`移除 ${word.text}`}
               onClick={() => onRemove(word.id)}
               className="-mr-2 grid size-10 place-items-center text-soft hover:text-bad"
             >

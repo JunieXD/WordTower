@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { costOf } from "../../../shared/battle.ts";
+import { HEROES } from "../../../shared/cast.ts";
+import { GOALS } from "../../../shared/goals.ts";
 import { ok, refusal } from "../../../test/client.ts";
 import { addLibrary, player, wordsOf } from "../../../test/fixtures.ts";
-import { answered, enter, questionOf, send, solve } from "../../../test/play.ts";
+import { answered, enter, questionOf, send, solve, stage } from "../../../test/play.ts";
 import { db } from "../../platform/db.ts";
 
 afterEach(() => {
@@ -89,4 +91,46 @@ test("buying strength in the middle of an answer never gets either stuck", async
     ({ run } = result);
   }
   expect(await enter(api)).toMatchObject({ questionNo: 16, hp: 550, maxHp: 550 });
+});
+
+test("a hero is bought once, and plays from the next climb on", async () => {
+  const { api, id } = await player([library]);
+  const choose = (hero: "knight" | "mage") => api.me.hero.$put({ json: { hero } });
+  expect(await ok(api.me.$get())).toMatchObject({ hero: "knight", heroes: ["knight"] });
+  expect(await refusal(choose("mage"))).toBe("409 cannot_afford");
+  const { price } = HEROES.mage;
+  await db
+    .updateTable("users")
+    .set({ coins: price + 7 })
+    .where("id", "=", id)
+    .execute();
+  const { id: open } = await enter(api);
+  await Promise.all([1, 2, 3].map(() => ok(choose("mage"))));
+  expect(await ok(api.me.$get())).toMatchObject({
+    hero: "mage",
+    heroes: ["knight", "mage"],
+    coins: 7,
+  });
+  expect(await enter(api)).toMatchObject({ id: open, fight: { hero: "knight" } });
+  await db.updateTable("runs").set({ ended_at: new Date() }).where("id", "=", open).execute();
+  expect(await enter(api)).toMatchObject({ fight: { hero: "mage" } });
+  expect(await ok(choose("knight"))).toMatchObject({ hero: "knight", coins: 7 });
+});
+
+test("the goals of a day count up, pay once, and start over the next day", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-04-12T12:00:00+08:00") });
+  const { api } = await player([library]);
+  let run = await enter(api);
+  await stage(run.id, {}, { enemy_hp: 9999 });
+  const paid: string[] = [];
+  for (let i = 0; i < GOALS.correct.most + 2; i++) {
+    const reply = await ok(send(api, run.id, run.questionNo, solve(run.question, true)));
+    ({ run } = reply);
+    for (const event of reply.events) if (event.type === "goal") paid.push(event.goal);
+  }
+  expect(paid).toEqual(["combo", "correct"]);
+  expect((await ok(api.me.$get()))?.goals).toEqual({ correct: 22, reviewed: 0, combo: 22 });
+  vi.setSystemTime(new Date("2030-04-13T12:00:00+08:00"));
+  ({ run } = await ok(send(api, run.id, run.questionNo, solve(run.question, true))));
+  expect((await ok(api.me.$get()))?.goals).toMatchObject({ correct: 1 });
 });

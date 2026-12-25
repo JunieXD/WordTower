@@ -10,12 +10,20 @@ export function Detail({ item }: { item: Answered }) {
   return (
     <div className="grid gap-3">
       <Asked item={item} />
-      {given.type === "context" && !item.correct && <p>你选了“{given.choice}”。</p>}
+      {given.type === "context" && !item.correct && <p>你的选择是“{given.choice}”。</p>}
       {given.type === "translation" && (
         <p>
-          <span className="text-soft">你写的：</span>
+          <span className="text-soft">你的译文：</span>
           <span lang="en">{given.text}</span>
           <span className="ml-2 text-gold">{given.score} 分</span>
+        </p>
+      )}
+      {given.type === "spelling" && !item.correct && (
+        <p>
+          <span className="text-soft">你的拼写：</span>
+          <s lang="en" className="text-bad">
+            {given.text}
+          </s>
         </p>
       )}
       <div>
@@ -27,10 +35,18 @@ export function Detail({ item }: { item: Answered }) {
 
 function Asked({ item }: { item: Answered }) {
   if (item.type === "context") return <Story text={item.content.story} secret={[]} />;
+  if (item.type === "translation" && item.given.type === "spelling") {
+    return (
+      <>
+        <p className="text-lg">{item.content.zh}</p>
+        <Story text={item.content.en} secret={[]} />
+      </>
+    );
+  }
   if (item.type === "translation") {
     return (
       <p className="text-lg">
-        {item.content.zh}（用 <span lang="en">{item.words[0]?.text}</span>）
+        {item.content.zh}（使用 <span lang="en">{item.words[0]?.text}</span>）
       </p>
     );
   }

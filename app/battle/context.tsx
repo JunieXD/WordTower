@@ -6,15 +6,16 @@ import { WordHead } from "../components/word.tsx";
 import { KeyHint, Options, type Props, Stage } from "./stage.tsx";
 
 // What a word means in a story.
-export function Context({ question, busy, result, sheet, onAnswer }: Props<"context">) {
+export function Context({ question, busy, result, hint, sheet, onAnswer }: Props<"context">) {
   const [chosen, setChosen] = useState<string | null>(null);
   const right = result?.solution.type === "context" ? result.solution.meaning : null;
   const mine = result?.given.type === "context" ? result.given.choice : chosen;
 
+  const isOut = (option: string) => hint?.type === "context" && hint.out.includes(option);
   // Pressed, and on its way to the server.
   const sent = (option: string) => busy && option === chosen;
   function lookOf(option: string) {
-    if (right === null) return sent(option) ? "key-main" : "";
+    if (right === null) return sent(option) ? "key-main" : isOut(option) ? "opacity-35" : "";
     if (option === right) return "key-right";
     return option === mine ? "key-wrong" : "opacity-45";
   }
@@ -36,7 +37,7 @@ export function Context({ question, busy, result, sheet, onAnswer }: Props<"cont
                 word={{ text: question.word, phonetic: question.phonetic }}
                 className="text-gold"
               />
-              <span className="whitespace-nowrap">这里指什么？</span>
+              <span className="whitespace-nowrap">在文中意为：</span>
             </>
           }
         >
@@ -45,7 +46,7 @@ export function Context({ question, busy, result, sheet, onAnswer }: Props<"cont
               key={option}
               type="button"
               data-key={i + 1}
-              disabled={busy || result !== null}
+              disabled={busy || result !== null || isOut(option)}
               onClick={() => {
                 setChosen(option);
                 onAnswer({ type: "context", choice: option });

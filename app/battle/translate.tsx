@@ -10,7 +10,7 @@ const keepDraft = (id: number, text: string) =>
   keep(draftKey(id), text === "" ? null : text, "sessionStorage");
 
 // A sentence to say in English, with a certain word.
-export function Translate({ question, busy, result, sheet, onAnswer }: Props<"translation">) {
+export function Translate({ question, busy, result, hint, sheet, onAnswer }: Props<"translation">) {
   const [text, setText] = useState(() => kept(draftKey(question.id), "sessionStorage") ?? "");
   const empty = text.trim() === "";
   const answered = result !== null;
@@ -39,14 +39,19 @@ export function Translate({ question, busy, result, sheet, onAnswer }: Props<"tr
     >
       <Panel>
         <p className="mb-2 text-soft">
-          用{" "}
+          使用{" "}
           <WordHead
             word={{ text: question.word, phonetic: question.phonetic }}
             className="text-gold"
           />{" "}
-          翻译这句话：
+          翻译下面的句子：
         </p>
         <p className="text-lg">{question.zh}</p>
+        {hint?.type === "translation" && (
+          <p className="mt-2 text-soft">
+            提示：<span lang="en">{hint.part}</span>
+          </p>
+        )}
       </Panel>
       <textarea
         lang="en"
@@ -55,7 +60,7 @@ export function Translate({ question, busy, result, sheet, onAnswer }: Props<"tr
         maxLength={300}
         readOnly={busy || answered}
         aria-label="你的英文译文"
-        placeholder="写一句完整的英文"
+        placeholder="请写出完整的英文句子"
         autoCapitalize="sentences"
         autoCorrect="off"
         spellCheck={false}

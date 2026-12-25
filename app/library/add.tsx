@@ -18,9 +18,9 @@ export function AddWords({
   return (
     <Panel>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-lg">加词</h2>
+        <h2 className="text-lg">添加单词</h2>
         <button type="button" onClick={() => setMany(!many)} className="linked p-1">
-          {many ? "一个一个找" : "粘贴一整批"}
+          {many ? "逐个查找" : "批量添加"}
         </button>
       </div>
       {many ? <AddMany onAdd={onAdd} {...rest} /> : <Find has={has} onAdd={onAdd} />}
@@ -58,7 +58,7 @@ function Find({ has, onAdd }: { has: Set<number>; onAdd: (words: Word[]) => void
           type="search"
           value={text}
           maxLength={40}
-          aria-label="找单词"
+          aria-label="查找单词"
           placeholder="输入英文单词"
           autoCapitalize="none"
           spellCheck={false}
@@ -78,14 +78,14 @@ function Find({ has, onAdd }: { has: Set<number>; onAdd: (words: Word[]) => void
                 size="sm"
                 look="plain"
                 disabled={has.has(word.id)}
-                aria-label={`加上 ${word.text}`}
+                aria-label={`添加 ${word.text}`}
                 onClick={() => onAdd([word])}
               >
-                {has.has(word.id) ? "已经有了" : <Icon name="plus" />}
+                {has.has(word.id) ? "已添加" : <Icon name="plus" />}
               </Button>
             </WordRow>
           ))}
-          {found.words.length === 0 && <li className="py-3 text-soft">词典里没有“{found.q}”。</li>}
+          {found.words.length === 0 && <li className="py-3 text-soft">词典未收录“{found.q}”。</li>}
         </ul>
       )}
     </>
@@ -109,7 +109,7 @@ function AddMany({
       onAdd(result.found);
       setMissing(result.missing);
       setText("");
-      toast(`加了 ${result.found.length} 个词`);
+      toast(`已添加 ${result.found.length} 个单词`);
     } catch (error) {
       toast(messageOf(error), "bad");
     } finally {
@@ -128,8 +128,8 @@ function AddMany({
       <textarea
         rows={6}
         value={text}
-        aria-label="要加的单词"
-        placeholder="把单词表或一段英文贴进来，变形的词会认成原形"
+        aria-label="要添加的单词"
+        placeholder="粘贴单词表或英文文章，单词的变形会识别为原形"
         autoCapitalize="none"
         spellCheck={false}
         onChange={(event) => setText(event.target.value)}
@@ -137,12 +137,12 @@ function AddMany({
       />
       <div>
         <Button type="submit" look="plain" busy={recognizing} disabled={typed.length === 0}>
-          {typed.length === 0 ? "加进来" : `识别 ${typed.length} 个词`}
+          {typed.length === 0 ? "添加" : `识别 ${typed.length} 个单词`}
         </Button>
       </div>
       {missing && missing.length > 0 && (
         <Notice>
-          词典里没有这 {missing.length} 个：{missing.slice(0, 30).join("、")}
+          以下 {missing.length} 个词未收录：{missing.slice(0, 30).join("、")}
           {missing.length > 30 && "……"}
         </Notice>
       )}

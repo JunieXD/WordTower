@@ -24,7 +24,7 @@ export const isNoted = (userId: number) => sql<boolean>`EXISTS (
   SELECT 1 FROM libraries l JOIN library_words lw ON lw.library_id = l.id
   WHERE l.owner_id = ${userId} AND l.name = ${NOTEBOOK} AND lw.word_id = w.id)`;
 
-const missing = () => new AppError(404, "not_found", "没有这个词库");
+const missing = () => new AppError(404, "not_found", "未找到该词库");
 
 // The built-in ones and one's own: nobody sees anyone else's.
 export async function listLibraries(userId: number) {
@@ -82,7 +82,7 @@ export async function createLibrary(userId: number, name: string, executor: Exec
     .where("owner_id", "=", userId)
     .executeTakeFirstOrThrow();
   if (count >= MOST_LIBRARIES) {
-    throw new AppError(409, "too_many", `最多建 ${MOST_LIBRARIES} 个词库`);
+    throw new AppError(409, "too_many", `最多可以创建 ${MOST_LIBRARIES} 个词库`);
   }
   return executor
     .insertInto("libraries")
@@ -120,7 +120,7 @@ export async function noteWord(userId: number, wordId: number) {
       .where("library_id", "=", notebook.id)
       .executeTakeFirstOrThrow();
     if (count > MOST_WORDS) {
-      throw new AppError(409, "too_many", `${NOTEBOOK}满了，最多 ${MOST_WORDS} 个词`);
+      throw new AppError(409, "too_many", `${NOTEBOOK}已满，最多收录 ${MOST_WORDS} 个单词`);
     }
     await trx
       .updateTable("user_words")

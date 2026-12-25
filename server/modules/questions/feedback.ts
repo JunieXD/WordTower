@@ -16,7 +16,7 @@ export async function giveFeedback(
     .where("user_id", "=", userId)
     .where("question_id", "=", questionId)
     .executeTakeFirst();
-  if (!asked) throw new AppError(404, "not_found", "答过的题才能评价");
+  if (!asked) throw new AppError(404, "not_found", "只能评价已经作答的题目");
   await db.transaction().execute(async (trx) => {
     await trx
       .insertInto("question_feedback")

@@ -1,5 +1,5 @@
 export const SITE = "WordTower";
-export const WHAT = "答题闯塔，在故事里记住英语单词。";
+export const WHAT = "通过答题闯塔，在故事中学习英语单词。";
 const HOST = "wt.juniexd.cn";
 // For the cards other apps make of a link, which take only whole addresses.
 export const PICTURE = `https://${HOST}/icon-512.png`;

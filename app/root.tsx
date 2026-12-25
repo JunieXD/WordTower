@@ -69,7 +69,7 @@ export function HydrateFallback() {
 
 function Loading() {
   return (
-    <output aria-label="正在打开" className="flex gap-3">
+    <output aria-label="正在加载" className="flex gap-3">
       {[0, 1, 2].map((n) => (
         <i
           key={n}
@@ -132,15 +132,15 @@ export default function App() {
 
 function explain(error: unknown) {
   if (isRouteErrorResponse(error) && error.status === 404) {
-    return { title: "没有这个页面", text: "地址可能写错了，或者它已经不在了。" };
+    return { title: "页面不存在", text: "网址可能有误，或该页面已被移除。" };
   }
   if (error instanceof ApiError && error.status === 404) {
-    return { title: "没有这个页面", text: error.message };
+    return { title: "页面不存在", text: error.message };
   }
   if (error instanceof ApiError && error.code === "signed_out") {
-    return { title: "登录过期了", text: "重新登录就能接着来，进度都在。", retry: "去登录" };
+    return { title: "登录已过期", text: "重新登录后可以继续，进度会保留。", retry: "登录" };
   }
-  return { title: "页面没有打开", text: messageOf(error), retry: "再试一次" };
+  return { title: "页面加载失败", text: messageOf(error), retry: "重试" };
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
@@ -158,7 +158,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
           {/* A new start finds out by itself that someone has to sign in. */}
           {retry !== undefined && <Button onClick={() => location.reload()}>{retry}</Button>}
           <Button look="plain" onClick={() => location.assign("/home")}>
-            回主页
+            返回主页
           </Button>
         </div>
       </Panel>

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { enemyAt, NO_LUCK } from "../../../shared/battle.ts";
+import { heroOf } from "../../../shared/battle.ts";
 import { ok, refusal, visitor } from "../../../test/client.ts";
 import { addLibrary, player, wordsOf } from "../../../test/fixtures.ts";
 import { type Api, enter, send, solve } from "../../../test/play.ts";
@@ -36,23 +36,25 @@ test("the daily challenge asks everyone the same, once a day, and ranks them", a
     .set({ hp_level: 50, attack_level: 90, crit_level: 20 })
     .where("id", "=", ann.id)
     .execute();
-  const right = Array.from({ length: 4 }, () => true);
+  const right = Array.from({ length: 6 }, () => true);
   const first = await climb(ann, right);
-  expect(first.run).toMatchObject({ day: "2030-05-05", maxHp: 100, attack: 10, floor: 3 });
-  expect(first.run.enemyMaxHp).toBe(enemyAt(3, NO_LUCK).hp);
+  expect(first.run).toMatchObject({ day: "2030-05-05", maxHp: 100, attack: 10 });
+  expect(first.run.fight.hero).toBe(heroOf("2030-05-05"));
+  expect(first.run.floor).toBeGreaterThan(1);
   const second = await climb(bob, right);
   expect(second.asked).toEqual(first.asked);
+  expect(second.run.enemyMaxHp).toBe(first.run.enemyMaxHp);
   expect(new Set(first.asked).size).toBe(first.asked.length);
   expect(await refusal(ann.api.runs.$post({ json: { daily: true } }))).toBe("409 day_done");
-  // As high, and with one more blow at the enemy there.
-  await climb(eve, [...right, true]);
+  // One more blow at the enemy there, or the last it needed.
+  const best = await climb(eve, [...right, true]);
 
   const { day, ranking, mine } = await ok(bob.api.daily.$get({ query: {} }));
   expect(day).toBe("2030-05-05");
   expect(ranking.map(({ rank, name, floor }) => ({ rank, name, floor }))).toEqual([
-    { rank: 1, name: eve.username, floor: 3 },
-    { rank: 2, name: ann.username, floor: 3 },
-    { rank: 3, name: bob.username, floor: 3 },
+    { rank: 1, name: eve.username, floor: best.run.floor },
+    { rank: 2, name: ann.username, floor: first.run.floor },
+    { rank: 3, name: bob.username, floor: first.run.floor },
   ]);
   expect(mine).toMatchObject({ rank: 3, ended: true, mine: true });
 

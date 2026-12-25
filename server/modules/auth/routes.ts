@@ -2,9 +2,11 @@ import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
+import { HERO_IDS } from "../../../shared/cast.ts";
 import { env } from "../../platform/env.ts";
 import { body, clientIp, type Env, signedIn, withAccount } from "../../platform/http.ts";
 import { rateLimit } from "../../platform/rate-limit.ts";
+import { choose } from "./heroes.ts";
 import { profileOf, upgrade } from "./profile.ts";
 import * as auth from "./service.ts";
 
@@ -45,17 +47,17 @@ export const skipTitle = createMiddleware(async (c, next) => {
   return undefined;
 });
 
-const Password = z.string().min(6, "密码至少 6 位").max(100, "密码太长了");
+const Password = z.string().min(6, "密码至少 6 位").max(100, "密码过长");
 const Username = z
   .string()
   .trim()
   .regex(
     /^[\p{Script=Han}A-Za-z0-9_-]{2,20}$/u,
-    "用户名要 2 到 20 个字，可以用中文、字母、数字、_ 和 -",
+    "用户名须为 2 到 20 个字符，可以使用中文、字母、数字、_ 和 -",
   )
   // It shows in the ranking.
   .refine((name) => !/^(?:admin|root|system|wordtower|官方|管理员|客服|系统|游客)/i.test(name), {
-    error: "这个名字不能用，换一个吧",
+    error: "该用户名不可使用，请更换",
   });
 const Account = z.object({ username: Username, password: Password });
 // Whatever was typed: a name that can't exist is simply wrong.
@@ -122,4 +124,7 @@ export const meRoutes = new Hono<Env>()
     signedIn,
     body(z.object({ stat: z.enum(["hp", "attack", "crit"]) })),
     async (c) => c.json(await upgrade(c.var.viewer, c.req.valid("json").stat)),
+  )
+  .put("/hero", signedIn, body(z.object({ hero: z.enum(HERO_IDS) })), async (c) =>
+    c.json(await choose(c.var.viewer, c.req.valid("json").hero)),
   );

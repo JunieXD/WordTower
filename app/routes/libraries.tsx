@@ -67,12 +67,12 @@ export default function Libraries({ loaderData: { libraries } }: Route.Component
   return (
     <>
       <PageTitle icon="book" action={!first && create}>
-        {first ? "先选一个要背的词库" : "词库"}
+        {first ? "选择要学习的词库" : "词库"}
       </PageTitle>
       <p className="-mt-2 mb-5 text-soft">
         {first
-          ? "选好就开始。以后随时能换，也能几个一起背。"
-          : "可以几个一起背，新词从里面轮着出。"}
+          ? "选择后即可开始。词库可以随时更换，也可以同时学习多个。"
+          : "可以同时学习多个词库，新单词从所选词库中随机出现。"}
       </p>
       <Panel className="p-0!">
         <ul className="lined">
@@ -86,7 +86,7 @@ export default function Libraries({ loaderData: { libraries } }: Route.Component
                 >
                   <Book id={library.id} />
                   <span className="flex-1 text-lg">{library.name}</span>
-                  <span className="text-sm text-soft">{library.words} 个词</span>
+                  <span className="text-sm text-soft">{library.words} 个单词</span>
                   <Icon name="next" className="text-soft group-hover:text-ink" />
                 </button>
               ) : (
@@ -105,7 +105,7 @@ export default function Libraries({ loaderData: { libraries } }: Route.Component
         </ul>
       </Panel>
       {first && create && (
-        <div className="mt-6 flex items-center gap-4">或者背自己的词：{create}</div>
+        <div className="mt-6 flex items-center gap-4">也可以学习自己的单词：{create}</div>
       )}
       {!first && (
         <BottomBar>
@@ -113,14 +113,14 @@ export default function Libraries({ loaderData: { libraries } }: Route.Component
             <Panel className="p-4!">
               <Notice>
                 {chosen.length === 0
-                  ? "选一个词库才能闯塔。"
-                  : `至少要有 ${FEWEST_WORDS} 个词才能闯塔，再选一个词库吧。`}
+                  ? "选择词库后才能开始闯塔。"
+                  : `至少需要 ${FEWEST_WORDS} 个单词才能开始闯塔，请再选择一个词库。`}
               </Notice>
             </Panel>
           ) : (
             <ButtonLink to="/combat" size="lg" className="w-full">
               <Icon name="sword" />
-              去闯塔
+              开始闯塔
             </ButtonLink>
           )}
         </BottomBar>
@@ -163,19 +163,19 @@ function Row({
         <Button
           size="sm"
           look={learning ? "main" : "plain"}
-          aria-label={`${learning ? "在背" : "背这个"}：${name}`}
+          aria-label={`${learning ? "学习中" : "学习"}：${name}`}
           onClick={() => onSwitch(!learning)}
         >
           {learning && <Icon name="check" />}
-          {learning ? "在背" : "背这个"}
+          {learning ? "学习中" : "学习"}
         </Button>
       </div>
       <div className="col-span-2 col-start-2 grid gap-2">
         <p className="text-sm text-soft">
-          {words} 个词{learned > 0 && `，学过 ${learned} 个`}
-          {unasked > 0 && `，${unasked} 个还没有题`}
+          {words} 个单词{learned > 0 && `，已学 ${learned} 个`}
+          {unasked > 0 && `，${unasked} 个暂无题目`}
         </p>
-        {learned > 0 && <Meter value={learned} max={words} label={`${name}学过的词`} />}
+        {learned > 0 && <Meter value={learned} max={words} label={`${name}的已学单词`} />}
       </div>
     </div>
   );
@@ -191,17 +191,17 @@ function Create({ onClose }: { onClose: () => void }) {
   return (
     <FormDialog
       title="新建词库"
-      submit="建好去加词"
+      submit="创建并添加单词"
       ready={name.trim() !== ""}
       send={create}
       onClose={onClose}
     >
       <Field
-        label="名字"
+        label="名称"
         value={name}
         maxLength={30}
         required
-        placeholder="比如：这周的生词"
+        placeholder="例如：本周生词"
         onChange={(event) => setName(event.target.value)}
       />
     </FormDialog>

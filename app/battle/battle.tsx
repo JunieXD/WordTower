@@ -1,18 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useRevalidator } from "react-router";
+import { HEROES } from "../../shared/cast.ts";
 import type { AnswerResult, RunView } from "../../shared/run.ts";
 import type { Answer } from "../../shared/schemas.ts";
 import { api, ApiError, ask, messageOf } from "../api.ts";
+import { LookingUp } from "../components/hold.ts";
 import { Icon } from "../components/icon.tsx";
 import { toast } from "../components/toast.tsx";
 import { Button } from "../components/ui.tsx";
 import { soundIsOn, turnSound } from "../sound.ts";
+import { MONSTER_SHEETS } from "../world/actor.ts";
+import { Clock } from "./clock.ts";
 import { Ending, Stopped, useSummary } from "./ending.tsx";
 import { useKeys, useSettled } from "./keys.ts";
+import { Pace } from "./pace.tsx";
 import { QuestionView } from "./questions.tsx";
 import { Rate } from "./rate.tsx";
+import { Rest } from "./rest.tsx";
 import { Scene, type SceneHandle } from "./scene.tsx";
 import { Sheet } from "./sheet.tsx";
+import { About, SkillKey } from "./skill.tsx";
 
 // Reasons for an answer to be refused after which the run is somewhere else than here: answered on
 // another device, past six in the morning, another question in place of one that can't be marked, or
@@ -35,15 +42,23 @@ function Fight({ entered }: { entered: RunView }) {
   const [over, setOver] = useState(false);
   const scene = useRef<SceneHandle>(null);
   const next = useRef<HTMLButtonElement>(null);
-  // When the question came, to tell how long the answer took.
-  const since = useRef(0);
+  // Since the question came.
+  const [clock] = useState(() => new Clock());
+  const [about, setAbout] = useState<"hero" | "enemy" | null>(null);
+  const [moving, setMoving] = useState(false);
   const { revalidate } = useRevalidator();
-  const daily = run.day !== null;
 
   useEffect(() => {
     scene.current?.enter();
-    since.current = performance.now();
-  }, []);
+    clock.restart();
+    const away = () => clock.hold("away", document.hidden);
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, [clock]);
+  const lookingUp = (on: boolean) => clock.hold("word", on);
+  const resting = run.fight.offer !== null && !run.stop;
+  useEffect(() => clock.hold("rest", resting), [clock, resting]);
+  useEffect(() => clock.hold("about", about !== null), [clock, about]);
 
   useKeys(next);
   const settled = useSettled(result, next);
@@ -51,6 +66,8 @@ function Fight({ entered }: { entered: RunView }) {
   async function answer(given: Answer) {
     if (sending || result) return;
     setSending(true);
+    const ms = Math.round(clock.elapsed);
+    clock.hold("answered", true);
     try {
       const reply = await ask(
         api.runs[":id"].answers.$post({
@@ -58,18 +75,21 @@ function Fight({ entered }: { entered: RunView }) {
           json: {
             no: run.questionNo,
             answer: given,
-            ms: Math.round(performance.now() - since.current),
+            ms,
           },
         }),
       );
       if (reply.run.questionNo !== run.questionNo + 1) {
-        toast("这一局在别处已经往前走了，从那里接着来");
+        toast("本局已在其他设备上继续，现已同步到最新进度");
         await revalidate();
         return;
       }
       setResult(reply);
       scene.current?.play(reply.events);
+      // The next one, on its way before it is needed.
+      new Image().src = MONSTER_SHEETS[reply.run.fight.enemy].src;
     } catch (error) {
+      clock.hold("answered", false);
       toast(messageOf(error), "bad");
       if (error instanceof ApiError && MOVED_ON.includes(error.code)) await revalidate();
     } finally {
@@ -84,10 +104,32 @@ function Fight({ entered }: { entered: RunView }) {
       return;
     }
     const climb = result.events.find((event) => event.type === "climb");
-    if (climb) scene.current?.climb(climb);
+    if (climb) {
+      scene.current?.climb(climb);
+    }
     setRun(result.run);
     setResult(null);
-    since.current = performance.now();
+    clock.hold("answered", false);
+    clock.restart();
+  }
+
+  async function useSkill() {
+    setMoving(true);
+    try {
+      const after = await ask(
+        api.runs[":id"].skill.$post({
+          param: { id: String(run.id) },
+          json: { no: run.questionNo },
+        }),
+      );
+      // The question stays as it is, with its options where they are.
+      setRun({ ...after, question: run.question });
+      scene.current?.change(after, HEROES[after.fight.hero].skill.name);
+    } catch (error) {
+      toast(messageOf(error), "bad");
+    } finally {
+      setMoving(false);
+    }
   }
 
   const summary = useSummary(result?.run.ended === true ? run.id : null);
@@ -98,6 +140,17 @@ function Fight({ entered }: { entered: RunView }) {
       return <Ending run={result?.run ?? run} summary={summary} />;
     }
     if (stop) return <Stopped run={run} stop={stop} />;
+    if (resting) {
+      return (
+        <Rest
+          run={run}
+          onChange={(after) => {
+            setRun({ ...after, question: run.question });
+            scene.current?.change(after);
+          }}
+        />
+      );
+    }
     if (!question) return null;
     return (
       <QuestionView
@@ -105,6 +158,7 @@ function Fight({ entered }: { entered: RunView }) {
         question={question}
         busy={sending}
         result={result}
+        hint={run.hint}
         onAnswer={(given) => void answer(given)}
         sheet={
           result && (
@@ -118,7 +172,7 @@ function Fight({ entered }: { entered: RunView }) {
                 className="flex-1 sm:max-w-60"
                 onClick={goOn}
               >
-                {result.run.ended ? "看结算" : "继续"}
+                {result.run.ended ? "查看结算" : "继续"}
                 <Icon name="next" />
               </Button>
             </Sheet>
@@ -127,30 +181,32 @@ function Fight({ entered }: { entered: RunView }) {
       />
     );
   }
+  const asking = question !== null && !stop && !resting && !over;
   return (
     <main className="flex h-[calc(100*var(--vh))] flex-col">
       <div className="relative z-10 shrink-0 shadow-[0_var(--u)_var(--stone),0_calc(2*var(--u))_var(--edge)]">
-        <Scene
-          ref={scene}
-          daily={daily}
-          start={{
-            floor: entered.floor,
-            hp: entered.hp,
-            maxHp: entered.maxHp,
-            enemyHp: entered.enemyHp,
-            enemyMaxHp: entered.enemyMaxHp,
-          }}
-        />
-        <Link
-          to="/home"
-          aria-label="回到主页，进度会保留"
-          className="key absolute bottom-4 left-4 grid size-10 place-items-center"
-        >
-          <Icon name="back" />
-        </Link>
-        <SoundKey />
+        <Scene ref={scene} start={entered} about={setAbout}>
+          <Link
+            to="/home"
+            aria-label="返回主页，进度会保留"
+            className="key grid size-10 place-items-center"
+          >
+            <Icon name="back" />
+          </Link>
+          {asking && (
+            <SkillKey
+              run={run}
+              busy={moving || sending || result !== null}
+              onUse={() => void useSkill()}
+              onAbout={() => setAbout("hero")}
+            />
+          )}
+          <SoundKey />
+        </Scene>
+        {asking && <Pace key={run.questionNo} run={run} clock={clock} />}
       </div>
-      {below()}
+      <LookingUp value={lookingUp}>{below()}</LookingUp>
+      {about && <About run={run} who={about} onClose={() => setAbout(null)} />}
     </main>
   );
 }
@@ -166,7 +222,7 @@ function SoundKey() {
         turnSound(!on);
         setOn(!on);
       }}
-      className="key absolute right-4 bottom-4 grid size-10 place-items-center"
+      className="key grid size-10 place-items-center"
     >
       <Icon name={on ? "sound" : "muted"} />
     </button>

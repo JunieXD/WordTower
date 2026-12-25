@@ -65,7 +65,7 @@ export default function Login({ loaderData: { next, guest } }: Route.ComponentPr
         <div className="p-6">
           {guest && (
             <p className="mb-5 text-soft">
-              {fresh ? "注册后，刚才试玩的进度都在。" : "登录后，刚才试玩的进度不会带过去。"}
+              {fresh ? "注册后，试玩的进度会保留。" : "登录后，试玩的进度不会合并到已有账号。"}
             </p>
           )}
           <AccountForm
@@ -77,17 +77,17 @@ export default function Login({ loaderData: { next, guest } }: Route.ComponentPr
           />
           {!fresh && (
             <p className="mt-5 text-soft">
-              忘了密码？
+              忘记密码？
               <button type="button" onClick={() => setAsking(true)} className="linked p-1">
-                找人帮忙
+                联系我们
               </button>
             </p>
           )}
         </div>
       </Panel>
       {asking && (
-        <Message title="忘了密码" onClose={() => setAsking(false)}>
-          写下用户名、联系方式，和能认出是你的事，比如自己建的词库叫什么、最高爬到第几层。核对以后人工帮你换新密码。
+        <Message title="忘记密码" onClose={() => setAsking(false)}>
+          请填写用户名、联系方式，以及可以证明身份的信息，例如自建词库的名称、到达的最高层数。核实后将由人工为你重置密码。
         </Message>
       )}
     </main>

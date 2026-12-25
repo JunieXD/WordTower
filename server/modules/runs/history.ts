@@ -95,7 +95,7 @@ export async function runDetail(userId: number, runId: number) {
     answersOf(userId).where("a.run_id", "=", runId).orderBy("a.no").execute(),
   ]);
   const [run] = rows;
-  if (!run) throw new AppError(404, "not_found", "没有这条记录");
+  if (!run) throw new AppError(404, "not_found", "未找到该记录");
   return { run: withState(run), answers: answers.map(shown) };
 }
 

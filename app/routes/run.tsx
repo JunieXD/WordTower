@@ -37,7 +37,7 @@ export default function RunPage({ loaderData: { run, answers } }: Route.Componen
           aria-pressed={onlyWrong}
           onClick={() => setOnlyWrong(!onlyWrong)}
         >
-          {onlyWrong ? "看全部的题" : `只看答错的 ${wrong.length} 题`}
+          {onlyWrong ? "查看全部题目" : `仅看答错的 ${wrong.length} 题`}
         </Button>
       )}
       <ol className="grid gap-6">
@@ -57,9 +57,9 @@ function Item({ item }: { item: Answered }) {
     <Panel>
       <div className="mb-3 iconed text-soft">
         <Verdict right={correct} className="text-lg" />
-        <span className="sr-only">{correct ? "答对了" : "没答对"}</span>
+        <span className="sr-only">{correct ? "回答正确" : "回答错误"}</span>
         <span className="flex-1">
-          {no}. {QUESTION_NAMES[type]}，第 {floor} 层
+          {no}. {item.given.type === "spelling" ? "单词拼写" : QUESTION_NAMES[type]}，第 {floor} 层
         </span>
         <Rate questionId={id} before={rating ?? 0} />
       </div>

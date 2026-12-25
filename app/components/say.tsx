@@ -12,7 +12,7 @@ function say(word: string) {
   speech.rate = 0.85;
   speech.addEventListener("error", ({ error }) => {
     // Those are when the next word cuts it short.
-    if (error !== "canceled" && error !== "interrupted") toast("这台设备读不出英语", "bad");
+    if (error !== "canceled" && error !== "interrupted") toast("当前设备不支持英语朗读", "bad");
   });
   speechSynthesis.speak(speech);
 }
@@ -23,7 +23,7 @@ export function Say({ word }: { word: string }) {
   return (
     <button
       type="button"
-      aria-label={`读一遍 ${word}`}
+      aria-label={`朗读 ${word}`}
       onClick={() => say(word)}
       className="relative -my-2 inline-grid size-10 place-items-center align-middle text-soft hover:text-link active:translate-y-(--u)"
     >

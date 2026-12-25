@@ -388,6 +388,97 @@ const ICONS = {
     ....###.....
     .....##.....
     ............`,
+  person: `
+    ....LLLL....
+    ...LLLLLL...
+    ...LKLLKL...
+    ...LLLLLL...
+    ....LLLL....
+    ..BBBLLBBB..
+    .BBBBBBBBBB.
+    .BBBBBBBBBN.
+    .BBBBBBBBBN.
+    .BBNBBBBNBN.
+    .LLNBBBBNLL.
+    ...NNNNNN...`,
+  shield: `
+    .SSSSSSSSSS.
+    .SBBBBNNNND.
+    .SBBBBNNNND.
+    .SBWBBNNNND.
+    .SBWBBNNNND.
+    .SBBBBNNNND.
+    .SBBBBNNNND.
+    ..SBBBNNND..
+    ..SBBBNNND..
+    ...SBBNND...
+    ....SBND....
+    .....DD.....`,
+  potion: `
+    ....UTTU....
+    ....STTS....
+    .....SS.....
+    .....SS.....
+    ....S..S....
+    ...S....S...
+    ..SRRRRRRS..
+    .SRWRRRRRRS.
+    .SRWRRRRRMS.
+    .SRRRRRRMMS.
+    ..SRRRMMMS..
+    ...SSSSSS...`,
+  drop: `
+    .....RR.....
+    .....RR.....
+    ....RRRR....
+    ....RRRR....
+    ...RRRRRR...
+    ..RRRRRRRR..
+    ..RWRRRRRR..
+    .RRWRRRRRRM.
+    .RRWRRRRRRM.
+    .RRRRRRRRMM.
+    ..RRRRRRMM..
+    ...MMMMMM...`,
+  flame: `
+    .....O......
+    .....OO.....
+    ....OOO.....
+    ...OOOO..O..
+    ...OOOOO.OO.
+    ..OOOOOOOOO.
+    .OOOYOOOOOO.
+    .OOYYYOYOOO.
+    .OOYYYYYYOO.
+    .OOYYWWYYOO.
+    ..OOYWWYOO..
+    ...OOOOOO...`,
+  swirl: `
+    ...PPPPPP...
+    ..PPVVVVPP..
+    .PPV....VPP.
+    .PV..PP..VP.
+    .PV.PVVP.VP.
+    .PV.PV.P.VP.
+    .PV.PV...VP.
+    .PV.PPV.VPP.
+    .PPV.VPPPP..
+    ..PPV..VV...
+    ...PPPPP.PP.
+    .....VVVV...`,
+  paw: `
+    ...TT..TT...
+    ..TTT..TTT..
+    ..TTT..TTT..
+    TT.T....T.TT
+    TTT......TTT
+    TTT.TTTT.TTT
+    .T.TTTTTT.T.
+    ...TTTTTT...
+    ..TTTTTTTT..
+    ..TTTUUTTT..
+    ..TTU..UTT..
+    ...U....U...`,
 };
 export type IconName = keyof typeof ICONS;
 

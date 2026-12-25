@@ -1,6 +1,7 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { pieces } from "../../shared/question.ts";
 import { keep, kept } from "../kept.ts";
+import { LookingUp } from "./hold.ts";
 import { LookUp, NotYet } from "./look-up.tsx";
 
 const USED = "looked-up";
@@ -88,6 +89,14 @@ export function Reading({
   // Stays till the next text, or this one would move under their finger.
   const [used] = useState(() => kept(USED) !== null);
 
+  const looking = use(LookingUp);
+  const open = tapped !== null;
+  useEffect(() => {
+    if (!open) return undefined;
+    looking(true);
+    return () => looking(false);
+  }, [open, looking]);
+
   function look({ target }: MouseEvent) {
     const word = target instanceof Element && target.closest<HTMLElement>("[data-word]");
     const again = word && tapped?.word === word.textContent;
@@ -133,7 +142,7 @@ export function Reading({
   return (
     <div ref={whole}>
       {secret.length > 0 && !used && (
-        <p className="mb-2 text-sm text-soft short:hidden">不认识的词，点一下就能查。</p>
+        <p className="mb-2 text-sm text-soft short:hidden">点击不认识的单词可以查看释义。</p>
       )}
       {/* To have every word in the way of the Tab key would make the page useless without a mouse. */}
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}

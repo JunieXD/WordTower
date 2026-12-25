@@ -5,32 +5,34 @@ import { answer, pick, register, test } from "./steps.ts";
 test("a word is looked up in the story, the one asked about only afterwards", async ({ page }) => {
   await register(page);
   await pick(page, "cet4");
-  await expect(page.getByText("不认识的词，点一下就能查。")).toBeVisible();
+  await expect(page.getByText("点击不认识的单词可以查看释义。")).toBeVisible();
   const word = page.locator("mark").first();
   const box = page.locator("output").filter({ hasNotText: /^$/ });
   await word.click();
-  await expect(box).toHaveText("先猜猜它的意思，答完就能查。");
+  await expect(box).toHaveText("作答后才能查看这个单词的释义。");
   await page.keyboard.press("Escape");
   await expect(box).toBeHidden();
   await page.locator("[data-word]").first().click();
-  await expect(box).toHaveText("词典里没有，多半是名字。");
+  await expect(box).toHaveText("词典未收录，可能是专有名词。");
   await answer(page, false);
   await word.click();
   await expect(box).toContainText(/^four\w+.*n\. four\w+是$/);
-  await box.getByRole("button", { name: /^把 four\w+ 记到生词本$/ }).click();
-  await expect(box.getByRole("button", { name: /在生词本里$/ })).toBeVisible();
+  await box.getByRole("button", { name: /^将 four\w+ 加入生词本$/ }).click();
+  await expect(box.getByRole("button", { name: /已在生词本中$/ })).toBeVisible();
 
   // It is among the words they have met, to be asked about soon because it was noted.
   await page.goto("/words");
-  await expect(page.getByRole("main").getByRole("listitem")).toContainText(/^four.*该复习了/);
+  await expect(page.getByRole("main").getByRole("listitem")).toContainText(/^four.*待复习/);
   // With the story they met it in.
-  await page.getByText("该复习了").click({ force: true });
-  await expect(page.getByRole("article")).toContainText(/没答对.*Here is a four\w+\..*你选了/);
-  await page.getByRole("link", { name: /记牢了$/ }).click();
-  await expect(page.getByText("隔三周还忘不掉的词会到这里来。")).toBeVisible();
+  await page.getByRole("listitem").getByText("待复习").last().click({ force: true });
+  await expect(page.getByRole("article")).toContainText(
+    /回答错误.*Here is a four\w+\..*你的选择是/,
+  );
+  await page.getByRole("link", { name: /已掌握$/ }).click();
+  await expect(page.getByText("复习间隔超过三周的单词会显示在这里。")).toBeVisible();
   // They learn from their notebook as from any library.
   await page.goto("/library");
-  await expect(page.getByRole("button", { name: "在背：生词本" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "学习中：生词本" })).toBeVisible();
 });
 
 test("no form of a word that is asked about gives it away", async ({ page }) => {
@@ -54,5 +56,5 @@ test("no form of a word that is asked about gives it away", async ({ page }) => 
   );
   await pick(page, "cet4");
   await page.locator("[data-word]").getByText("made", { exact: true }).click();
-  await expect(page.getByText("先猜猜它的意思，答完就能查。")).toBeVisible();
+  await expect(page.getByText("作答后才能查看这个单词的释义。")).toBeVisible();
 });

@@ -31,8 +31,8 @@ export async function stopFor(viewer: Viewer): Promise<Stop | null> {
 
 export function stopped(stop: Stop) {
   return stop === "trial"
-    ? new AppError(403, "trial_over", "试玩到这里了，注册后接着玩，进度都在")
-    : new AppError(403, "day_full", `今天已经答了 ${DAILY_QUESTIONS} 题，明天早上 6 点再来`);
+    ? new AppError(403, "trial_over", "试玩题数已用完，注册后可以继续，现有进度会保留")
+    : new AppError(403, "day_full", `今天已答满 ${DAILY_QUESTIONS} 题，明天早上 6 点后可以继续`);
 }
 
 // Whether to ask someone for a translation, which the model has to mark: not without an account,

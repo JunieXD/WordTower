@@ -2,7 +2,7 @@
   "id": "/",
   "name": "WordTower",
   "short_name": "WordTower",
-  "description": "答题闯塔，在故事里记住英语单词。",
+  "description": "通过答题闯塔，在故事中学习英语单词。",
   "lang": "zh-CN",
   "start_url": "/home",
   "scope": "/",

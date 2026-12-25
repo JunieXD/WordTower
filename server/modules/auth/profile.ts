@@ -1,9 +1,11 @@
 import { sql } from "kysely";
 import { costOf, STRENGTHS, type Upgrade } from "../../../shared/battle.ts";
+import { HERO_IDS } from "../../../shared/cast.ts";
 import { dayStart } from "../../../shared/day.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Viewer } from "../../platform/http.ts";
+import { today } from "../goals/service.ts";
 import { isLearned } from "../libraries/service.ts";
 import { questionsLeft } from "../limits/service.ts";
 
@@ -26,12 +28,13 @@ async function daysOf(userId: number) {
 
 export async function profileOf(viewer: Viewer) {
   const { id } = viewer;
-  const [user, words, climbing, left, days] = await Promise.all([
+  const [user, words, climbing, left, days, goals, bought] = await Promise.all([
     db
       .selectFrom("users")
       .select([
         "id",
         "username",
+        "hero",
         "exp",
         "coins",
         "hp_level as hp",
@@ -63,10 +66,17 @@ export async function profileOf(viewer: Viewer) {
       .executeTakeFirst(),
     questionsLeft(viewer),
     daysOf(id),
+    today(db, id),
+    db.selectFrom("user_heroes").select("hero").where("user_id", "=", id).execute(),
   ]);
-  const { hp, attack, crit, ...rest } = user;
+  const { hp, attack, crit, hero, ...rest } = user;
+  const has = (one: string) => one === "knight" || bought.some((row) => row.hero === one);
   return {
     ...rest,
+    // Who they play as, and whom they could.
+    hero: HERO_IDS.find((one) => one === hero) ?? "knight",
+    heroes: HERO_IDS.filter(has),
+    goals,
     levels: { hp, attack, crit },
     learned: Number(words.learned),
     due: Number(words.due),
@@ -91,8 +101,8 @@ export async function upgrade(viewer: Viewer, stat: Upgrade) {
       .where("id", "=", viewer.id)
       .forUpdate()
       .executeTakeFirstOrThrow();
-    if (level >= STRENGTHS[stat].most) throw new AppError(409, "at_most", "已经到顶了");
-    if (coins < costOf(level)) throw new AppError(409, "cannot_afford", "金币不够");
+    if (level >= STRENGTHS[stat].most) throw new AppError(409, "at_most", "已达到上限");
+    if (coins < costOf(level)) throw new AppError(409, "cannot_afford", "金币不足");
     await trx
       .updateTable("users")
       .set({ coins: coins - costOf(level), [column]: level + 1 })

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { authRoutes, meRoutes, whoAsks } from "./modules/auth/routes.ts";
 import { libraryRoutes } from "./modules/libraries/routes.ts";
 import { messageRoutes } from "./modules/messages/routes.ts";
-import { dailyRoutes, questionRoutes, runRoutes } from "./modules/runs/routes.ts";
+import { dailyRoutes, monsterRoutes, questionRoutes, runRoutes } from "./modules/runs/routes.ts";
 import { wordRoutes } from "./modules/words/routes.ts";
 import { db } from "./platform/db.ts";
 import { env } from "./platform/env.ts";
@@ -35,6 +35,7 @@ const api = new Hono<Env>()
   .route("/libraries", libraryRoutes)
   .route("/runs", runRoutes)
   .route("/daily", dailyRoutes)
+  .route("/monsters", monsterRoutes)
   .route("/questions", questionRoutes)
   .route("/messages", messageRoutes)
   // What went wrong in someone's browser (app/report.ts).
@@ -65,5 +66,5 @@ export const app = new Hono()
   })
   .route("/api", api);
 
-app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "没有这个接口" } }, 404));
+app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "接口不存在" } }, 404));
 app.onError(handleError);

@@ -20,8 +20,9 @@ async function attempt(request: Request, tooLong: number) {
 }
 
 // What can be asked again without anything happening twice. An answer has a number, so that one
-// which got there isn't counted again (server/modules/runs/service.ts).
-const AGAIN = /^(?:GET|PUT) |^POST \/api\/runs(?:\/\d+\/answers)?$/;
+// which got there isn't counted again (server/modules/runs/service.ts), and so has whatever else is done
+// in a run (moves.ts).
+const AGAIN = /^(?:GET|PUT) |^POST \/api\/runs(?:\/\d+\/(?:answers|skill|rest))?$/;
 const WAITS = [700, 1500, 3000];
 
 // Nothing of ours takes long, but a translation waits its turn with the model.
@@ -42,7 +43,7 @@ async function patiently(input: RequestInfo | URL, init?: RequestInit) {
   for (const [tried, wait] of waits.entries()) {
     // These two are the proxy's, when there is no server behind it.
     if (reply && reply.status !== 502 && reply.status !== 504) break;
-    if (tried === 0) toast("网络不太稳，正在重试", "wait");
+    if (tried === 0) toast("网络不稳定，正在重试", "wait");
     await new Promise((resolve) => setTimeout(resolve, wait));
     reply = await attempt(request, tooLong);
   }
@@ -79,7 +80,7 @@ export async function ask<R extends Reply>(
   try {
     reply = await request;
   } catch {
-    throw new ApiError(0, "offline", "网络不通，检查一下网络再试");
+    throw new ApiError(0, "offline", "无法连接网络，请检查后重试");
   }
   const body: unknown = await reply.json().catch(() => null);
   if (reply.ok) {
@@ -88,11 +89,11 @@ export async function ask<R extends Reply>(
     return body as Awaited<ReturnType<R["json"]>>;
   }
   if (isFailure(body)) throw new ApiError(reply.status, body.error.code, body.error.message);
-  throw new ApiError(reply.status, "unavailable", "服务器暂时没有响应，稍后再试");
+  throw new ApiError(reply.status, "unavailable", "服务器暂时没有响应，请稍后再试");
 }
 
 export function messageOf(error: unknown) {
-  return error instanceof ApiError ? error.message : "出错了，稍后再试";
+  return error instanceof ApiError ? error.message : "出现错误，请稍后再试";
 }
 
 export type Me = NonNullable<InferResponseType<typeof api.me.$get>>;
