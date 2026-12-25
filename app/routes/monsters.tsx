@@ -4,7 +4,7 @@ import { api, ask } from "../api.ts";
 import { PageTitle, Panel } from "../components/ui.tsx";
 import { signedIn } from "../session.ts";
 import { MONSTER_SHEETS } from "../world/actor.ts";
-import { Standing } from "../world/figure.tsx";
+import { px, Standing } from "../world/figure.tsx";
 import { Hall } from "../world/hall.tsx";
 import type { Route } from "./+types/monsters.ts";
 
@@ -34,13 +34,20 @@ export default function Monsters({ loaderData }: Route.ComponentProps) {
   );
 }
 
+// Of those who only stand there; some reach higher when they attack.
+const TALLEST = 94;
+
 function Entry({ monster, beaten }: { monster: Monster; beaten: number | null }) {
   const { name, power, from } = MONSTERS[monster];
+  const sheet = MONSTER_SHEETS[monster];
   return (
     <Panel className="flex items-stretch gap-4 p-0!">
-      <Hall className="w-[calc(68*var(--px))] shrink-0 min-h-[calc(64*var(--px))]">
+      <Hall
+        className="w-[calc(84*var(--px))] shrink-0 [--px:var(--px-small)]"
+        style={{ minHeight: px(Math.max(66, Math.min(sheet.height, TALLEST) + 14)) }}
+      >
         <div className={beaten === null ? "opacity-70 brightness-0" : ""}>
-          <Standing sheet={MONSTER_SHEETS[monster]} ground={12} turned style={{ left: "50%" }} />
+          <Standing sheet={sheet} ground={12} turned style={{ left: "50%" }} />
         </div>
       </Hall>
       <div className="min-w-0 flex-1 py-3 pr-4">

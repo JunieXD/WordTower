@@ -427,7 +427,7 @@ export function Scene({
           {enemy.power && <span className="text-[#ffd047]">{enemy.power.name}</span>}
         </Health>
       </div>
-      <output className="pointer-events-none absolute inset-x-0 top-17 grid justify-items-center px-3 text-sm sm:top-22 short:hidden squeezed:hidden">
+      <output className="pointer-events-none absolute inset-x-0 top-17 grid justify-items-center px-3 text-sm short:hidden squeezed:hidden">
         {news && (
           <span className="rise max-w-md bg-edge/90 px-3 py-1.5">
             <span className="text-[#ffd047]">

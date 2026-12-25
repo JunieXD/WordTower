@@ -113,6 +113,7 @@
   --fs-5xl: 52px;
   --u: 3px;
   --px: 2px;
+  --px-small: 1.5px;
 }
 @supports (height: 1dvh) {
   :root {

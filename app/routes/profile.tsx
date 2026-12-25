@@ -60,8 +60,8 @@ export default function Profile({ loaderData }: Route.ComponentProps) {
         <Panel className="lined p-0!">
           <div className="flex items-center gap-5 p-5">
             <div className="frame shrink-0">
-              <Hall className="size-[calc(44*var(--px))]">
-                <Standing sheet={HERO_SHEETS[me.hero]} ground={4} style={{ left: "44%" }} />
+              <Hall className="size-[calc(66*var(--px))] [--px:var(--px-small)]">
+                <Standing sheet={HERO_SHEETS[me.hero]} ground={8} style={{ left: "50%" }} />
               </Hall>
             </div>
             <div className="min-w-0 flex-1">

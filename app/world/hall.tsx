@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { px } from "./figure.tsx";
 import "./world.css";
 
@@ -8,15 +8,17 @@ export function Hall({
   className = "",
   floor = 1,
   wall,
+  style,
   children,
 }: {
   className?: string;
   floor?: number;
   wall?: Ref<HTMLDivElement>;
+  style?: CSSProperties;
   children?: ReactNode;
 }) {
   return (
-    <div className={`hall ${className}`}>
+    <div className={`hall ${className}`} style={style}>
       <div
         ref={wall}
         className="wall"

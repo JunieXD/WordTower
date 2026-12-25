@@ -8,24 +8,29 @@ function fit() {
   const { style } = document.documentElement;
   const set = (name, pixels) => style.setProperty(name, `${pixels / dense}px`);
 
-  // From small to large: about these sizes, each at least a step above the last.
-  const small = (12.5 * dense) / 12;
-  // Below two pixels a whole step is too much for the smallest: half of one will do.
-  let step = dense < 2 ? Math.round(small * 2) / 2 : Math.round(small);
-  set("--fs-sm", 12 * step);
-  for (const [name, size, more] of [
-    ["--fs-base", 16.5, 1],
-    ["--fs-lg", wide ? 24 : 19, 0],
-    ["--fs-xl", 26, 1],
-    ["--fs-3xl", 40, 1],
-    ["--fs-5xl", 54, 1],
+  // From small to large: about these sizes, each so many steps above the last at least. Below two
+  // pixels a whole step is too much for the small ones: half of one will do.
+  const fine = dense < 2 ? 0.5 : 1;
+  let step = 0;
+  for (const [name, size, more, grain] of [
+    ["--fs-sm", 12.5, fine, fine],
+    ["--fs-base", 16.5, fine, fine],
+    ["--fs-lg", wide ? 24 : 19, 0, 1],
+    ["--fs-xl", wide ? 24 : 26, wide ? 0 : 1, 1],
+    ["--fs-3xl", wide ? 36 : 40, 1, 1],
+    ["--fs-5xl", 54, 1, 1],
   ]) {
-    step = Math.max(Math.round((size * dense) / 12), Math.floor(step) + more);
+    const about = Math.round((size * dense) / 12 / grain);
+    step = grain * Math.max(about, Math.ceil((step + more) / grain));
     set(name, 12 * step);
   }
-  // The pixel of frames and buttons, and that of the pictures.
-  set("--u", Math.round(3 * dense));
-  set("--px", Math.round((wide ? 3 : 2) * dense));
+  // The pixel of frames and buttons, and those of the pictures, the smaller for a figure in a frame.
+  set("--u", Math.round((wide ? 2.5 : 3) * dense));
+  set("--px", Math.round((wide ? 2.5 : 2) * dense));
+  set("--px-small", Math.round(1.5 * dense));
+  // What every distance is a multiple of; Tailwind's own on phones, where fingers need the room.
+  if (wide) set("--spacing", Math.round(3.5 * dense));
+  else style.removeProperty("--spacing");
 }
 fit();
 addEventListener("resize", fit);
